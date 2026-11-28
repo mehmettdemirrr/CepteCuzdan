@@ -2,6 +2,7 @@ import 'package:cepte_cuzdan/core/models/budget.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
 import 'package:cepte_cuzdan/core/ui/widgets/amount_text.dart';
+import 'package:cepte_cuzdan/core/ui/widgets/app_card.dart';
 import 'package:cepte_cuzdan/features/settings/budget_settings_screen.dart';
 import 'package:cepte_cuzdan/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
@@ -142,5 +143,37 @@ void main() {
       deps: TestDeps(initialPrefs: {'currency_style': 'code'}),
     );
     expect(find.text('1.234,50 TL'), findsOneWidget);
+  });
+
+  group('kart grupları', () {
+    Element cardOf(WidgetTester t, String text) => t.element(
+      find.ancestor(of: find.text(text), matching: find.byType(AppCard)),
+    );
+
+    testWidgets('Ayarlar üç kart grubunda', (t) async {
+      await pumpApp(t, const SettingsScreen(), deps: TestDeps());
+      await t.pumpAndSettle();
+      final theme = cardOf(t, 'Tema');
+      expect(cardOf(t, 'Tutar görünümü'), same(theme));
+      final links = cardOf(t, 'Bütçe limitleri');
+      expect(cardOf(t, 'Kategoriler'), same(links));
+      expect(links, isNot(same(theme)));
+      await t.scrollUntilVisible(find.text('Verileri sıfırla'), 100);
+      final reset = cardOf(t, 'Verileri sıfırla');
+      expect(reset, isNot(same(links)));
+      expect(find.byType(Divider), findsNothing);
+    });
+
+    testWidgets('Bütçe limitlerinde genel bütçe kartta', (t) async {
+      await pumpApp(t, const BudgetSettingsScreen(), deps: TestDeps());
+      await t.pumpAndSettle();
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('budget-overall')),
+          matching: find.byType(AppCard),
+        ),
+        findsOneWidget,
+      );
+    });
   });
 }

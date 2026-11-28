@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ui/widgets/app_card.dart';
 import '../../core/ui/responsive.dart';
 
 import '../../core/format/money.dart';
@@ -71,7 +72,13 @@ class SettingsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: theme.textTheme.labelLarge),
+          Text(
+            title,
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 8),
           child,
         ],
@@ -85,77 +92,112 @@ class SettingsScreen extends StatelessWidget {
         child: ContentWidth(
           maxWidth: kMaxFormWidth,
           child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              group(
-                'Tema',
-                SegmentedButton<ThemeMode>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('Sistem'),
+              AppCard(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    group(
+                      'Tema',
+                      SegmentedButton<ThemeMode>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            label: Text('Sistem'),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            label: Text('Açık'),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            label: Text('Koyu'),
+                          ),
+                        ],
+                        selected: {settings.themeMode},
+                        onSelectionChanged: (s) =>
+                            settings.setThemeMode(s.first),
+                      ),
                     ),
-                    ButtonSegment(value: ThemeMode.light, label: Text('Açık')),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Koyu')),
+                    group(
+                      'Tutar görünümü',
+                      SegmentedButton<CurrencyStyle>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: CurrencyStyle.symbol,
+                            label: Text('₺1.234,50'),
+                          ),
+                          ButtonSegment(
+                            value: CurrencyStyle.code,
+                            label: Text('1.234,50 TL'),
+                          ),
+                        ],
+                        selected: {settings.currencyStyle},
+                        onSelectionChanged: (s) =>
+                            settings.setCurrencyStyle(s.first),
+                      ),
+                    ),
                   ],
-                  selected: {settings.themeMode},
-                  onSelectionChanged: (s) => settings.setThemeMode(s.first),
                 ),
               ),
-              group(
-                'Tutar görünümü',
-                SegmentedButton<CurrencyStyle>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: CurrencyStyle.symbol,
-                      label: Text('₺1.234,50'),
+              const SizedBox(height: 12),
+              AppCard(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.savings_outlined),
+                      title: const Text('Bütçe limitleri'),
+                      subtitle: const Text(
+                        'Aylık genel bütçe ve kategori limitleri',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const BudgetSettingsScreen(),
+                        ),
+                      ),
                     ),
-                    ButtonSegment(
-                      value: CurrencyStyle.code,
-                      label: Text('1.234,50 TL'),
+                    ListTile(
+                      leading: const Icon(Icons.category_outlined),
+                      title: const Text('Kategoriler'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CategoryManagementScreen(),
+                        ),
+                      ),
                     ),
                   ],
-                  selected: {settings.currencyStyle},
-                  onSelectionChanged: (s) => settings.setCurrencyStyle(s.first),
                 ),
               ),
-              const Divider(height: 32),
-              ListTile(
-                leading: const Icon(Icons.savings_outlined),
-                title: const Text('Bütçe limitleri'),
-                subtitle: const Text('Aylık genel bütçe ve kategori limitleri'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const BudgetSettingsScreen(),
-                  ),
+              const SizedBox(height: 12),
+              AppCard(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        Icons.delete_forever_outlined,
+                        color: theme.colorScheme.error,
+                      ),
+                      title: Text(
+                        'Verileri sıfırla',
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      subtitle: const Text(
+                        'İşlemler, bütçeler ve sohbet geçmişi silinir',
+                      ),
+                      onTap: () => _reset(context),
+                    ),
+                  ],
                 ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.category_outlined),
-                title: const Text('Kategoriler'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CategoryManagementScreen(),
-                  ),
-                ),
-              ),
-              const Divider(height: 32),
-              ListTile(
-                leading: Icon(
-                  Icons.delete_forever_outlined,
-                  color: theme.colorScheme.error,
-                ),
-                title: Text(
-                  'Verileri sıfırla',
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-                subtitle: const Text(
-                  'İşlemler, bütçeler ve sohbet geçmişi silinir',
-                ),
-                onTap: () => _reset(context),
               ),
             ],
           ),

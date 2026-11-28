@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ui/widgets/app_card.dart';
 import '../../core/ui/responsive.dart';
 
 import '../../core/format/dates.dart';
@@ -205,46 +206,60 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else ...[
-                  TextFormField(
-                    key: const Key('budget-overall'),
-                    controller: _overall,
-                    keyboardType: amountKeyboard,
-                    decoration: const InputDecoration(
-                      labelText: 'Aylık genel bütçe',
-                      prefixText: '₺ ',
-                      helperText: 'Boş bırakırsan genel bütçe olmaz',
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          key: const Key('budget-overall'),
+                          controller: _overall,
+                          keyboardType: amountKeyboard,
+                          decoration: const InputDecoration(
+                            labelText: 'Aylık genel bütçe',
+                            prefixText: '₺ ',
+                            helperText: 'Boş bırakırsan genel bütçe olmaz',
+                          ),
+                          validator: _validate,
+                        ),
+                      ],
                     ),
-                    validator: _validate,
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Kategori limitleri',
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 8),
-                  for (final c in categories)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: [
-                          CategoryAvatar(c, size: 36),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: TextFormField(
-                              key: Key('budget-cat-${c.id}'),
-                              controller: _controllerFor(c.id!),
-                              keyboardType: amountKeyboard,
-                              decoration: InputDecoration(
-                                labelText: c.name,
-                                prefixText: '₺ ',
-                                isDense: true,
-                              ),
-                              validator: _validate,
+                  const SizedBox(height: 16),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Kategori limitleri',
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        for (final c in categories)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Row(
+                              children: [
+                                CategoryAvatar(c, size: 36),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
+                                    key: Key('budget-cat-${c.id}'),
+                                    controller: _controllerFor(c.id!),
+                                    keyboardType: amountKeyboard,
+                                    decoration: InputDecoration(
+                                      labelText: c.name,
+                                      prefixText: '₺ ',
+                                      isDense: true,
+                                    ),
+                                    validator: _validate,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
+                  ),
                 ],
               ],
             ),
