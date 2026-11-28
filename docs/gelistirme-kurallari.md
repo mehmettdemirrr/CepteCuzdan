@@ -43,6 +43,18 @@ await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
 await expectLater(t, meetsGuideline(textContrastGuideline));
 ```
 
+## 2a. Görsel dil (28 Kasım, "A · Canlı gradyan")
+
+Tasarım: `docs/superpowers/specs/2026-11-28-modern-gorunum-design.md`. Tema `lib/core/ui/app_theme.dart`'ta; ekranlar bunu aşağıdaki ortak bileşenlerle kullanır.
+
+- **Kart:** `Card` yerine `AppCard` (20 dp köşe, yumuşak gölge, `onTap` isteğe bağlı). Kart içinde kart kullanma; liste satırları ya tek bir kartın içinde ayraçla ya da her biri ayrı kart.
+- **Öne çıkan özet:** `HeroCard` (gradyan zemin). İçindeki metin ve ikonlar beyaz; renkli metin (ör. gider kırmızısı) gradyanda okunmaz, durum yazıyla söylenir ("Bütçe aşıldı"). Ekranda en fazla bir tane.
+- **Marka renkleri:** `BrandColors.of(context)` (`heroGradient`, `shadow`, `incomeTint`, `expenseTint`). Gradyan uçları beyazla ≥ 4,5:1; değiştirilirse `test/core/ui/app_theme_test.dart` kontrol eder.
+- **Sayan tutar:** `AnimatedAmount` (`AmountText` ile aynı kurallar, ekran okuyucu baştan son değeri duyar). Yalnızca özet kartlarında; liste satırlarında `AmountText`.
+- **Belirme animasyonu:** `FadeSlideIn(index: n)`. Yeni animasyon eklenirse `MediaQuery.disableAnimationsOf(context)` açıkken animasyonsuz olmalı ve zamanlayıcı (`Future.delayed`) kullanmamalı; testte `pumpAndSettle` bitmelidir.
+- **Yazı tipi:** Plus Jakarta Sans uygulamaya gömülü (`assets/fonts`, OFL). `google_fonts` paketi kullanılmaz (internetsiz çalışmalı).
+- **Butonlar:** `FilledButton` temada stadium ve 52 dp yüksek ama tam genişlik değil; tam genişlik gerekiyorsa ekranda verilir (diyalog ve `Row` içindeki düğmeler bozulmasın).
+
 ## 3. Veri ve para
 
 - Tutarlar her yerde **kuruş cinsinden `int`**. TL'den kuruşa çeviri yalnızca `lib/core/format/money.dart` ile ve **bir kez** yapılır: kullanıcı girişi için `parseTlToKurus`, model çıktısı için `tlToKurus`. Kuruş değeri tekrar 100 ile çarpılmaz.
