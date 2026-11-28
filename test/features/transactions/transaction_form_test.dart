@@ -152,4 +152,28 @@ void main() {
       expect(d.txs.records, hasLength(1));
     },
   );
+
+  group('yeni görünüm', () {
+    testWidgets('tutar alanı büyük, kalın ve ortada', (t) async {
+      await openForm(t);
+      final field = t.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('amount-field')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(field.style.fontWeight, FontWeight.w800);
+      expect(field.style.fontSize, greaterThanOrEqualTo(32));
+      expect(field.textAlign, TextAlign.center);
+    });
+
+    testWidgets('₺ öneki ekran okuyucuda ayrı öğe değil', (t) async {
+      final h = t.ensureSemantics();
+      await openForm(t);
+      await t.enterText(find.byKey(const Key('amount-field')), '150');
+      await t.pump();
+      expect(find.bySemanticsLabel(RegExp(r'^₺\s*$')), findsNothing);
+      h.dispose();
+    });
+  });
 }

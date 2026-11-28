@@ -122,6 +122,8 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
         ? _categoryId
         : null;
 
+    final amountStyle = Theme.of(context).textTheme.displaySmall
+        ?.copyWith(fontWeight: FontWeight.w800);
     return Scaffold(
       appBar: AppBar(title: Text(_isEdit ? 'İşlemi düzenle' : 'Yeni işlem')),
       body: SafeArea(
@@ -160,10 +162,19 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  decoration: const InputDecoration(
+                  // Büyük, ortalı tutar; ₺ öneki ekran okuyucuda ayrı öğe
+                  // olmasın diye semantikten çıkarılır.
+                  textAlign: TextAlign.center,
+                  style: amountStyle,
+                  decoration: InputDecoration(
                     labelText: 'Tutar',
-                    prefixText: '₺ ',
+                    prefix: ExcludeSemantics(
+                      child: Text('₺ ', style: amountStyle),
+                    ),
                     hintText: '0,00',
+                    hintStyle: amountStyle?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return 'Tutar giriniz';
