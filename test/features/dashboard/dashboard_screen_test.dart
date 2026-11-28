@@ -167,4 +167,54 @@ void main() {
       );
     });
   });
+
+  testWidgets('kahraman karttaki tüm yazılar tam opak beyaz', (t) async {
+    final d = TestDeps();
+    await d.txs.add(tx(150000));
+    await d.budgets.upsert(Budget(month: monthKey(now), limitAmount: 100000));
+    await pumpApp(t, const DashboardScreen(), deps: d);
+    await t.pumpAndSettle();
+    final texts = find.descendant(
+      of: find.byType(HeroCard),
+      matching: find.byType(RichText),
+    );
+    expect(texts, findsWidgets);
+    for (final e in texts.evaluate()) {
+      final color = (e.widget as RichText).text.style?.color;
+      expect(
+        color,
+        Colors.white,
+        reason: (e.widget as RichText).text.toPlainText(),
+      );
+    }
+  });
+
+  testWidgets('aşağı kaydırıp dönünce kahraman kart yeniden oynamaz', (
+    t,
+  ) async {
+    final d = TestDeps();
+    for (var i = 0; i < 5; i++) {
+      await d.txs.add(tx(1000 + i, merchant: 'M$i'));
+    }
+    await d.txs.add(tx(500000, category: 8, type: TxType.income));
+    await d.budgets.upsert(Budget(month: monthKey(now), limitAmount: 100000));
+    await pumpApp(t, const DashboardScreen(), deps: d);
+    await t.pumpAndSettle();
+    final list = find.byType(Scrollable).first;
+    await t.drag(list, const Offset(0, -3000));
+    await t.pumpAndSettle();
+    await t.drag(list, const Offset(0, 3000));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 50));
+    final fade = t.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.byType(HeroCard),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, 1);
+    expect(find.text('₺949,90'), findsOneWidget); // 1.000 - 50,10 harcama
+  });
 }

@@ -17,6 +17,10 @@ class HeroCard extends StatelessWidget {
 
   static const radius = BorderRadius.all(Radius.circular(24));
 
+  /// Kart içindeki küçük rozetlerin zemini (siyah %15): üzerindeki beyaz
+  /// yazı gradyanın her iki ucunda da ≥ 4,5:1 kalır.
+  static const chipColor = Color(0x26000000);
+
   @override
   Widget build(BuildContext context) {
     final gradient = BrandColors.of(context).heroGradient;

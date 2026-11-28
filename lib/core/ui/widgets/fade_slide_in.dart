@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 /// [index] sıradaki yerini verir: her sıra 40 ms sonra başlar. Gecikme
 /// zamanlayıcıyla değil aynı animasyonun içinde (`Interval`) yapılır, böylece
 /// testlerde bekleyen zamanlayıcı kalmaz. "Animasyonları kaldır" açıkken
-/// çocuk ilk karede yerindedir.
+/// çocuk ilk karede yerindedir. Tembel listede ([ListView]) öğesini canlı
+/// tutar; aşağı kaydırıp dönünce animasyon yeniden oynamaz.
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0});
 
@@ -19,7 +20,11 @@ class FadeSlideIn extends StatefulWidget {
 }
 
 class _FadeSlideInState extends State<FadeSlideIn>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  // Tembel listede kaydırıp dönünce yeniden oynamasın: öğe canlı tutulur.
+  @override
+  bool get wantKeepAlive => true;
+
   late final AnimationController _c;
   late final Animation<double> _t;
   late final Animation<Offset> _slide;
@@ -63,6 +68,7 @@ class _FadeSlideInState extends State<FadeSlideIn>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     return FadeTransition(
       opacity: _t,
       child: SlideTransition(position: _slide, child: widget.child),

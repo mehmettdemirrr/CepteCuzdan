@@ -43,7 +43,8 @@ class _RemainingCard extends StatelessWidget {
     final overall = data.overall;
     final remaining = data.remaining;
     final cs = Provider.of<CurrencyStyle?>(context) ?? CurrencyStyle.symbol;
-    final soft = Colors.white.withValues(alpha: 0.85);
+    // Gradyanda yarı saydam beyaz 4,5:1'in altına düşer; hep tam beyaz.
+    const soft = Colors.white;
     final label = Text(
       'Kalan Bütçe',
       style: theme.textTheme.labelLarge?.copyWith(color: soft),

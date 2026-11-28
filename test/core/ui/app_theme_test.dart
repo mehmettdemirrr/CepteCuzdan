@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:cepte_cuzdan/core/ui/app_theme.dart';
+import 'package:cepte_cuzdan/core/ui/widgets/hero_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -77,4 +78,37 @@ void main() {
     final card = t.cardTheme.shape! as RoundedRectangleBorder;
     expect(card.borderRadius, BorderRadius.circular(20));
   });
+
+  for (final (name, theme) in [
+    ('açık', AppTheme.light()),
+    ('koyu', AppTheme.dark()),
+  ]) {
+    test('$name temada alan çerçevesi dolguyla ≥ 3:1', () {
+      final d = theme.inputDecorationTheme;
+      final side = (d.enabledBorder! as OutlineInputBorder).borderSide;
+      expect(contrastRatio(side.color, d.fillColor!), greaterThanOrEqualTo(3));
+    });
+
+    test('$name temada hatalı alanın çerçevesi kırmızı', () {
+      final d = theme.inputDecorationTheme;
+      final err = (d.errorBorder! as OutlineInputBorder).borderSide;
+      final focusedErr =
+          (d.focusedErrorBorder! as OutlineInputBorder).borderSide;
+      expect(err.color, theme.colorScheme.error);
+      expect(focusedErr.color, theme.colorScheme.error);
+      expect(focusedErr.width, 2);
+    });
+  }
+
+  for (final (name, b) in [
+    ('açık', BrandColors.light),
+    ('koyu', BrandColors.dark),
+  ]) {
+    test('$name temada kahraman kart rozetinde beyaz yazı ≥ 4.5:1', () {
+      for (final c in b.heroGradient.colors) {
+        final chip = Color.alphaBlend(HeroCard.chipColor, c);
+        expect(contrastRatio(Colors.white, chip), greaterThanOrEqualTo(4.5));
+      }
+    });
+  }
 }

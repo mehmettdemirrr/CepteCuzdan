@@ -46,7 +46,8 @@ class _TotalsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final soft = Colors.white.withValues(alpha: 0.85);
+    // Gradyanda yarı saydam beyaz 4,5:1'in altına düşer; hep tam beyaz.
+    const soft = Colors.white;
     return HeroCard(
       // Büyük yazıda / dar ekranda Gelir alt satıra iner.
       child: Wrap(
@@ -77,7 +78,7 @@ class _TotalsCard extends StatelessWidget {
                   children: [
                     DecoratedBox(
                       decoration: ShapeDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
+                        color: HeroCard.chipColor,
                         shape: const StadiumBorder(),
                       ),
                       child: Padding(

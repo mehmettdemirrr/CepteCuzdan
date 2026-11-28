@@ -181,9 +181,18 @@ class AppTheme {
           borderRadius: radius16,
           borderSide: BorderSide.none,
         ),
+        // Alan sınırı dolguya karşı ≥ 3:1 (outlineVariant çok soluk).
         enabledBorder: OutlineInputBorder(
           borderRadius: radius16,
-          borderSide: BorderSide(color: p.outlineVariant),
+          borderSide: BorderSide(color: scheme.outline),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: radius16,
+          borderSide: BorderSide(color: scheme.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: radius16,
+          borderSide: BorderSide(color: scheme.error, width: 2),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: radius16,
