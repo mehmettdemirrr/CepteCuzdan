@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/ui/responsive.dart';
 
 import '../../core/models/transaction_record.dart';
+import '../../core/ui/widgets/app_card.dart';
 import '../../core/ui/widgets/empty_state.dart';
 import 'category_management_screen.dart';
 import 'transaction_form_screen.dart';
@@ -34,6 +35,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   final _restored = <int, int>{};
 
   static final _dayHeader = DateFormat('d MMMM y EEEE', 'tr_TR');
+  static final _dayKey = DateFormat('yyyy-MM-dd');
 
   void _openForm([TransactionRecord? tx]) {
     Navigator.of(context).push(
@@ -136,55 +138,73 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Widget _buildList(List<TransactionRecord> list) {
-    final rows = <Widget>[];
-    DateTime? day;
+    // Günlere göre grupla (liste zaten en yeni önce sıralı).
+    final days = <(DateTime, List<TransactionRecord>)>[];
     for (final tx in list) {
-      if (tx.date != day) {
-        day = tx.date;
-        rows.add(_DayHeader(_dayHeader.format(tx.date)));
+      if (days.isEmpty || days.last.$1 != tx.date) {
+        days.add((tx.date, []));
       }
-      rows.add(
-        Dismissible(
-          key: ValueKey('tx-${tx.id}-${_restored[tx.id] ?? 0}'),
-          direction: DismissDirection.endToStart,
-          background: Container(
-            color: Theme.of(context).colorScheme.errorContainer,
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 24),
-            child: Icon(
-              Icons.delete_outline,
-              color: Theme.of(context).colorScheme.onErrorContainer,
+      days.last.$2.add(tx);
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+      children: [
+        for (final (day, txs) in days) ...[
+          _DayHeader(_dayHeader.format(day)),
+          AppCard(
+            key: ValueKey('day-card-${_dayKey.format(day)}'),
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                for (final (i, tx) in txs.indexed) ...[
+                  if (i > 0) const Divider(height: 1, indent: 72),
+                  _dismissible(tx),
+                ],
+              ],
             ),
           ),
-          confirmDismiss: (_) => _confirmDelete(),
-          onDismissed: (_) async {
-            setState(() => _dismissed.add(tx.id!));
-            final messenger = ScaffoldMessenger.of(context);
-            try {
-              await context.read<TransactionProvider>().delete(tx.id!);
-            } catch (e) {
-              // Silinemeyen satır listeye geri döner.
-              debugPrint('İşlem silinemedi: $e');
-              if (mounted) {
-                setState(() {
-                  _dismissed.remove(tx.id);
-                  _restored.update(tx.id!, (v) => v + 1, ifAbsent: () => 1);
-                });
-              }
-              messenger.showSnackBar(
-                const SnackBar(content: Text('İşlem silinemedi')),
-              );
-              return;
-            }
-            messenger.showSnackBar(
-              const SnackBar(content: Text('İşlem silindi')),
-            );
-          },
-          child: TransactionTile(tx: tx, onTap: () => _openForm(tx)),
+        ],
+      ],
+    );
+  }
+
+  Widget _dismissible(TransactionRecord tx) {
+    return Dismissible(
+      key: ValueKey('tx-${tx.id}-${_restored[tx.id] ?? 0}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        color: Theme.of(context).colorScheme.errorContainer,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        child: Icon(
+          Icons.delete_outline,
+          color: Theme.of(context).colorScheme.onErrorContainer,
         ),
-      );
-    }
-    return ListView(padding: const EdgeInsets.only(bottom: 88), children: rows);
+      ),
+      confirmDismiss: (_) => _confirmDelete(),
+      onDismissed: (_) async {
+        setState(() => _dismissed.add(tx.id!));
+        final messenger = ScaffoldMessenger.of(context);
+        try {
+          await context.read<TransactionProvider>().delete(tx.id!);
+        } catch (e) {
+          // Silinemeyen satır listeye geri döner.
+          debugPrint('İşlem silinemedi: $e');
+          if (mounted) {
+            setState(() {
+              _dismissed.remove(tx.id);
+              _restored.update(tx.id!, (v) => v + 1, ifAbsent: () => 1);
+            });
+          }
+          messenger.showSnackBar(
+            const SnackBar(content: Text('İşlem silinemedi')),
+          );
+          return;
+        }
+        messenger.showSnackBar(const SnackBar(content: Text('İşlem silindi')));
+      },
+      child: TransactionTile(tx: tx, onTap: () => _openForm(tx)),
+    );
   }
 }
 
@@ -196,7 +216,7 @@ class _DayHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
       child: Text(
         text,
         style: theme.textTheme.labelLarge?.copyWith(

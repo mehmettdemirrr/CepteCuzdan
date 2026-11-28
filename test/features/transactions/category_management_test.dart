@@ -2,6 +2,7 @@ import 'package:cepte_cuzdan/core/models/category.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/features/transactions/category_management_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:cepte_cuzdan/core/ui/widgets/app_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump_app.dart';
@@ -127,5 +128,22 @@ void main() {
       ),
     );
     expect(field.enabled, isFalse);
+  });
+
+  testWidgets('kategoriler tek kartta', (t) async {
+    await pumpApp(t, const CategoryManagementScreen(), deps: TestDeps());
+    await t.pumpAndSettle();
+    final tiles = find.byType(ListTile);
+    expect(tiles, findsWidgets);
+    final cards = find.ancestor(
+      of: tiles.first,
+      matching: find.byType(AppCard),
+    );
+    expect(cards, findsOneWidget);
+    expect(
+      find.ancestor(of: tiles.last, matching: find.byType(AppCard)),
+      findsOneWidget,
+    );
+    expect(find.byType(AppCard), findsOneWidget);
   });
 }
