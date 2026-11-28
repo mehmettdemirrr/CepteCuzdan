@@ -157,6 +157,14 @@ void main() {
         ),
         findsNWidgets(3),
       );
+      // Kart içinde kart olmasın: satır kartlarının üstünde başka AppCard yok.
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('recent-card')),
+          matching: find.byType(AppCard),
+        ),
+        findsNothing,
+      );
     });
   });
 }

@@ -1,11 +1,10 @@
 part of '../dashboard_screen.dart';
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.action});
+  const _Section({required this.title, required this.child});
 
   final String title;
   final Widget child;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +21,6 @@ class _Section extends StatelessWidget {
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
-              ?action,
             ],
           ),
           const SizedBox(height: 12),
