@@ -30,7 +30,8 @@ class _Breakdown extends StatelessWidget {
             ],
           );
 
-    return Card(
+    return AppCard(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         children: [
           for (final row in data.rows)

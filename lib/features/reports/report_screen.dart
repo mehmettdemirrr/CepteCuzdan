@@ -9,6 +9,9 @@ import '../../core/ui/app_theme.dart';
 import '../../core/ui/category_icons.dart';
 import '../../core/ui/responsive.dart';
 import '../../core/ui/widgets/amount_text.dart';
+import '../../core/ui/widgets/animated_amount.dart';
+import '../../core/ui/widgets/app_card.dart';
+import '../../core/ui/widgets/hero_card.dart';
 import '../../core/ui/widgets/category_avatar.dart';
 import '../../core/ui/widgets/empty_state.dart';
 import '../settings/settings_screen.dart';
@@ -182,7 +185,7 @@ class ReportScreen extends StatelessWidget {
               _TotalsCard(data: data),
               const SizedBox(height: 12),
               if (data.rows.isEmpty)
-                const Card(
+                const AppCard(
                   child: EmptyState(
                     icon: Icons.bar_chart,
                     message: 'Bu dönemde harcama yok',
