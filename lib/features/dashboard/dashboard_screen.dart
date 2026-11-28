@@ -8,6 +8,10 @@ import '../../core/format/money.dart';
 import '../../core/ui/app_theme.dart';
 import '../../core/ui/responsive.dart';
 import '../../core/ui/widgets/amount_text.dart';
+import '../../core/ui/widgets/animated_amount.dart';
+import '../../core/ui/widgets/app_card.dart';
+import '../../core/ui/widgets/fade_slide_in.dart';
+import '../../core/ui/widgets/hero_card.dart';
 import '../../core/ui/widgets/empty_state.dart';
 import '../budget/budget_status.dart';
 import '../settings/budget_settings_screen.dart';
@@ -104,9 +108,17 @@ class _DashboardBody extends StatelessWidget {
       _RecentCard(data: data),
     ];
     const padding = EdgeInsets.fromLTRB(16, 8, 16, 24);
+    // Kartlar sırayla belirir (boşluklar sayılmaz).
+    var order = 0;
+    List<Widget> animate(List<Widget> ws) => [
+      for (final w in ws)
+        w is SizedBox ? w : FadeSlideIn(index: order++, child: w),
+    ];
+    final l = animate(left);
+    final r = animate(right);
 
     if (!isWide(context)) {
-      return ListView(padding: padding, children: [...left, gap, ...right]);
+      return ListView(padding: padding, children: [...l, gap, ...r]);
     }
     return ListView(
       padding: padding,
@@ -114,9 +126,9 @@ class _DashboardBody extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Column(children: left)),
+            Expanded(child: Column(children: l)),
             const SizedBox(width: 16),
-            Expanded(child: Column(children: right)),
+            Expanded(child: Column(children: r)),
           ],
         ),
       ],

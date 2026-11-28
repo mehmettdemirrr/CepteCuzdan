@@ -18,16 +18,22 @@ class _RecentCard extends StatelessWidget {
               message: 'Henüz işlem yok',
             )
           : Column(
+              key: const Key('recent-card'),
               children: [
-                for (final tx in data.recent)
-                  TransactionTile(
-                    tx: tx,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => TransactionFormScreen(initial: tx),
+                for (final (i, tx) in data.recent.indexed) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    child: TransactionTile(
+                      tx: tx,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TransactionFormScreen(initial: tx),
+                        ),
                       ),
                     ),
                   ),
+                ],
               ],
             ),
     );

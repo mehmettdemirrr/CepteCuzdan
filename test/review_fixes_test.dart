@@ -83,7 +83,9 @@ void main() {
     await pumpApp(t, const DashboardScreen(), deps: d);
     await t.pumpAndSettle();
     expect(find.text('380,00 TL'), findsOneWidget);
-    expect(find.text('620,00 TL / 1.000,00 TL'), findsOneWidget);
+    // Yeni görünüm (Görev 3): "X harcandı · Y bütçe".
+    expect(find.text('620,00 TL harcandı'), findsOneWidget);
+    expect(find.text('1.000,00 TL bütçe'), findsOneWidget);
     expect(find.textContaining('₺'), findsNothing);
   });
 
