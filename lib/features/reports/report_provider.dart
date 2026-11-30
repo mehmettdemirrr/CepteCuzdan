@@ -98,7 +98,7 @@ class ReportProvider extends ChangeNotifier {
       _error = null;
     } catch (e) {
       if (_disposed || generation != _generation) return;
-      debugPrint('Rapor yüklenemedi: $e');
+      debugPrint('Rapor yüklenemedi (${e.runtimeType})');
       _error = e;
     }
     notifyListeners();

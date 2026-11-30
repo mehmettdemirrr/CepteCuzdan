@@ -94,7 +94,7 @@ class DashboardProvider extends ChangeNotifier {
       _error = null;
     } catch (e) {
       if (_disposed || generation != _generation) return;
-      debugPrint('Dashboard yüklenemedi: $e');
+      debugPrint('Dashboard yüklenemedi (${e.runtimeType})');
       _error = e;
     }
     _loading = false;

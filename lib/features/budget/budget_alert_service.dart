@@ -36,7 +36,9 @@ class BudgetAlertService {
   /// işlem ekleme) aynı bildirimi iki kez göndermesin.
   Future<void> checkMonth(DateTime anyDayInMonth) {
     final run = _queue.then((_) => _check(anyDayInMonth));
-    _queue = run.catchError((Object e) => debugPrint('Bütçe kontrolü: $e'));
+    _queue = run.catchError(
+      (Object e) => debugPrint('Bütçe kontrolü (${e.runtimeType})'),
+    );
     return run;
   }
 
@@ -100,7 +102,7 @@ class BudgetAlertService {
     try {
       await notifier.show(id: id, title: title, body: body);
     } catch (e) {
-      debugPrint('Bildirim gösterilemedi: $e');
+      debugPrint('Bildirim gösterilemedi (${e.runtimeType})');
     }
   }
 }
