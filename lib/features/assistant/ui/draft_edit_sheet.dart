@@ -34,7 +34,9 @@ class _EditableItemRow {
              : quantity.toString(),
        ),
        priceCtrl = TextEditingController(
-         text: priceTl.toStringAsFixed(2).replaceAll('.', ','),
+         text: priceTl > 0
+             ? priceTl.toStringAsFixed(2).replaceAll('.', ',')
+             : '',
        );
 
   final TextEditingController nameCtrl;
@@ -74,7 +76,11 @@ class _DraftEditSheetState extends State<_DraftEditSheet> {
   void initState() {
     super.initState();
     _type = widget.initial.type;
-    _date = widget.initial.date;
+    _date = DateTime(
+      widget.initial.date.year,
+      widget.initial.date.month,
+      widget.initial.date.day,
+    );
     _categoryName = _resolveCategoryForType(widget.initial.categoryName, _type);
     _amountCtrl = TextEditingController(
       text: widget.initial.amountTl.toStringAsFixed(2).replaceAll('.', ','),

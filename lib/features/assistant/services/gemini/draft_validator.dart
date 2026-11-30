@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../../core/format/dates.dart';
+import '../../../../core/format/money.dart';
 import '../../../../core/format/text.dart';
 import '../../../../core/models/default_categories.dart';
 import '../../../../core/models/enums.dart';
@@ -11,6 +12,12 @@ final _digitsOnly = RegExp(r'^\d+$');
 final _trGrouped = RegExp(r'^\d{1,3}(\.\d{3})+$');
 final _enGrouped = RegExp(r'^\d{1,3}(,\d{3})+$');
 final _maxAmountTl = 999999999999.99;
+
+/// Model yanıtındaki metin ve dizi alanları için üst güvenlik sınırları.
+const int maxParsedMerchantLength = 120;
+const int maxParsedItemNameLength = 120;
+const int maxParsedReceiptItems = 100;
+const double maxParsedItemQuantity = 10000.0;
 
 /// Gemini ham metin yanıtını çözümler ve sıkı istemci doğrulamasından geçirir.
 /// Ağ/servis çağrısından bağımsız saf fonksiyondur.
@@ -115,7 +122,10 @@ ExpenseDraftResult validateDraftMap({
     );
   }
 
-  final merchant = _parseOptionalString(map['merchant']);
+  final merchant = _parseOptionalString(
+    map['merchant'],
+    maxLength: maxParsedMerchantLength,
+  );
   final normalizedToday = DateTime(today.year, today.month, today.day);
   final (date, usedDefaultDate) = _parseDate(map['date'], normalizedToday);
 
@@ -171,6 +181,7 @@ double? parsePositiveTlAmount(Object? raw) {
 
   if (value == null || value.isNaN || value.isInfinite) return null;
   if (value <= 0 || value > _maxAmountTl) return null;
+  if (tlToKurus(value) <= 0) return null;
   return value;
 }
 
@@ -260,10 +271,14 @@ TxType? _parseType(Object? raw) {
   return null;
 }
 
-String? _parseOptionalString(Object? raw) {
+String? _parseOptionalString(Object? raw, {int? maxLength}) {
   if (raw is! String) return null;
   final trimmed = raw.trim();
-  return trimmed.isEmpty ? null : trimmed;
+  if (trimmed.isEmpty) return null;
+  if (maxLength != null && trimmed.length > maxLength) {
+    return trimmed.substring(0, maxLength).trimRight();
+  }
+  return trimmed;
 }
 
 (DateTime, bool) _parseDate(Object? raw, DateTime normalizedToday) {
@@ -317,16 +332,33 @@ String? _parseOptionalString(Object? raw) {
   return (fallbackCategoryName, true);
 }
 
+double? _parsePositiveQuantity(Object? raw) {
+  double? value;
+  if (raw is num) {
+    value = raw.toDouble();
+  } else if (raw is String) {
+    value = _parseTlString(raw);
+  }
+  if (value == null || value.isNaN || value.isInfinite || value <= 0) {
+    return null;
+  }
+  return value > maxParsedItemQuantity ? maxParsedItemQuantity : value;
+}
+
 List<ParsedReceiptItem> _parseItems(Object? rawItems) {
   if (rawItems is! List) return const [];
   final result = <ParsedReceiptItem>[];
   for (final entry in rawItems) {
+    if (result.length >= maxParsedReceiptItems) break;
     if (entry is! Map) continue;
-    final name = _parseOptionalString(entry['name']);
+    final name = _parseOptionalString(
+      entry['name'],
+      maxLength: maxParsedItemNameLength,
+    );
     if (name == null) continue;
     final priceTl = parsePositiveTlAmount(entry['price']);
     if (priceTl == null) continue;
-    final quantity = parsePositiveTlAmount(entry['quantity']) ?? 1.0;
+    final quantity = _parsePositiveQuantity(entry['quantity']) ?? 1.0;
     result.add(
       ParsedReceiptItem(name: name, quantity: quantity, priceTl: priceTl),
     );

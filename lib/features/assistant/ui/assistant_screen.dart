@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/shell.dart';
+import '../../../core/format/money.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/enums.dart';
 import '../../../core/ui/responsive.dart';
@@ -195,7 +196,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                                 pending: pending,
                                 isSaving: controller.isSavingDraft,
                                 saveErrorMessage: controller.saveErrorMessage,
-                                currencyStyle: controller.currencyStyle,
+                                currencyStyle:
+                                    context.watch<CurrencyStyle?>() ??
+                                    controller.currencyStyle,
                                 onSave: _handleSavePendingDraft,
                                 onEdit: _handleEditPendingDraft,
                                 onCancel: controller.clearPendingDraft,

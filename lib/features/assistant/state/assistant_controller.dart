@@ -136,11 +136,23 @@ class AssistantController extends ChangeNotifier {
 
   Future<void> _handleDataReset() async {
     _resetEpoch++;
+    final wasVoiceActive = _isListening || _isStartingVoice;
+    _isListening = false;
+    _partialSpeechText = '';
     _pendingDraft = null;
     _errorMessage = null;
     _saveErrorMessage = null;
     _messages = const [];
     _safeNotify();
+    if (wasVoiceActive) {
+      try {
+        await speechService?.cancelListening();
+      } catch (e) {
+        debugPrint(
+          'AssistantController: Sıfırlamada ses iptal edilemedi (${e.runtimeType})',
+        );
+      }
+    }
     try {
       await receiptPipeline.scanService.storage.deleteAllReceipts();
     } catch (e) {
@@ -314,20 +326,25 @@ class AssistantController extends ChangeNotifier {
     _safeNotify();
 
     _isStartingVoice = true;
+    final epoch = _resetEpoch;
+    bool stale() => epoch != _resetEpoch || _disposed;
     final SpeechError? startError;
     try {
       startError = await service.startListening(
         onPartial: (partial) {
+          if (stale()) return;
           _partialSpeechText = partial;
           _safeNotify();
         },
         onFinal: (finalText) {
+          if (stale()) return;
           _isListening = false;
           _partialSpeechText = '';
           _safeNotify();
           sendText(finalText, source: TxSource.voice);
         },
         onError: (error) {
+          if (stale()) return;
           _isListening = false;
           _partialSpeechText = '';
           _errorMessage = error.userMessage;
@@ -336,6 +353,17 @@ class AssistantController extends ChangeNotifier {
       );
     } finally {
       _isStartingVoice = false;
+    }
+
+    if (stale()) {
+      try {
+        await service.cancelListening();
+      } catch (e) {
+        debugPrint(
+          'AssistantController: Geçersiz ses oturumu kapatılamadı (${e.runtimeType})',
+        );
+      }
+      return;
     }
 
     if (startError != null) {

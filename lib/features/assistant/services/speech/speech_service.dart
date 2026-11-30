@@ -46,6 +46,7 @@ class DeviceSpeechService implements SpeechService {
   final SpeechToText _stt;
   bool _initialized = false;
   bool _isListening = false;
+  bool _sessionActive = false;
   String? _turkishLocaleId;
   String _latestWords = '';
   bool _resultDelivered = false;
@@ -89,7 +90,24 @@ class DeviceSpeechService implements SpeechService {
             _handlePluginError(err.errorMsg);
           },
           onStatus: (status) {
-            if (status == 'done' || status == 'notListening') {
+            if (status == 'done') {
+              _isListening = false;
+              final active = _sessionActive;
+              _sessionActive = false;
+              if (active && !_resultDelivered) {
+                _resultDelivered = true;
+                if (_latestWords.isNotEmpty) {
+                  _onFinal?.call(_latestWords);
+                } else {
+                  _onError?.call(
+                    const SpeechError(
+                      code: SpeechErrorCode.emptyResult,
+                      userMessage: 'Ses algılanamadı. Tekrar deneyebilir veya yazarak devam edebilirsiniz.',
+                    ),
+                  );
+                }
+              }
+            } else if (status == 'notListening') {
               _isListening = false;
             }
           },
@@ -127,11 +145,13 @@ class DeviceSpeechService implements SpeechService {
 
     try {
       _isListening = true;
+      _sessionActive = true;
       await _stt.listen(
         onResult: (result) {
           _latestWords = result.recognizedWords.trim();
           if (result.finalResult) {
             _isListening = false;
+            _sessionActive = false;
             if (_resultDelivered) return;
             _resultDelivered = true;
             if (_latestWords.isEmpty) {
@@ -160,6 +180,7 @@ class DeviceSpeechService implements SpeechService {
       return null;
     } catch (e) {
       _isListening = false;
+      _sessionActive = false;
       debugPrint('DeviceSpeechService: Dinleme hatası (${e.runtimeType})');
       return const SpeechError(
         code: SpeechErrorCode.recognitionFailed,
@@ -182,6 +203,7 @@ class DeviceSpeechService implements SpeechService {
 
   void _handlePluginError(String errorMsg) {
     _isListening = false;
+    _sessionActive = false;
     if (_resultDelivered) return;
     _resultDelivered = true;
 
@@ -215,6 +237,7 @@ class DeviceSpeechService implements SpeechService {
   @override
   Future<void> stopListening() async {
     _isListening = false;
+    _sessionActive = false;
     try {
       await _stt.stop();
     } catch (e) {
@@ -229,6 +252,7 @@ class DeviceSpeechService implements SpeechService {
   @override
   Future<void> cancelListening() async {
     _isListening = false;
+    _sessionActive = false;
     _resultDelivered = true;
     _latestWords = '';
     try {

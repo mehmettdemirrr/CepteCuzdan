@@ -5,16 +5,32 @@ import '../../../../core/models/enums.dart';
 /// Aşırı uzun yapıştırma veya gürültülü OCR çıktılarında kota tüketimini sınırlar.
 const int maxExpenseDraftInputLength = 4000;
 
+/// Prompt'a eklenen kategori adı için üst karakter sınırı.
+const int maxPromptCategoryNameLength = 60;
+
 final _userInputTagPattern = RegExp(
   r'<\s*/?\s*user_input\s*>',
   caseSensitive: false,
 );
+final _controlCharsPattern = RegExp(r'[\r\n\t\x00-\x1F\x7F]+');
 
 /// Kullanıcı/fiş metnindeki sınır etiketi kaçışlarını temizler ve uzunluğu sınırlar.
 String sanitizeDraftUserInput(String rawText) {
   final stripped = rawText.replaceAll(_userInputTagPattern, '').trim();
   if (stripped.length <= maxExpenseDraftInputLength) return stripped;
   return stripped.substring(0, maxExpenseDraftInputLength);
+}
+
+/// Kullanıcı tanımlı kategori adlarını tek satıra indirir, sınır etiketlerini
+/// temizler ve uzunluğu sınırlar (dolaylı prompt injection savunması).
+String sanitizePromptCategoryName(String rawName) {
+  final cleaned = rawName
+      .replaceAll(_userInputTagPattern, '')
+      .replaceAll(_controlCharsPattern, ' ')
+      .replaceAll(RegExp(r' {2,}'), ' ')
+      .trim();
+  if (cleaned.length <= maxPromptCategoryNameLength) return cleaned;
+  return cleaned.substring(0, maxPromptCategoryNameLength).trimRight();
 }
 
 /// Gemini'ye gönderilecek sistem talimatını ve kullanıcı istemini oluşturur.
@@ -36,8 +52,14 @@ class ExpenseDraftPrompt {
     required TxSource source,
   }) {
     final safeText = sanitizeDraftUserInput(rawText);
-    final expenseCategories = categoriesByType[TxType.expense] ?? const [];
-    final incomeCategories = categoriesByType[TxType.income] ?? const [];
+    final expenseCategories = (categoriesByType[TxType.expense] ?? const [])
+        .map(sanitizePromptCategoryName)
+        .where((name) => name.isNotEmpty)
+        .toList();
+    final incomeCategories = (categoriesByType[TxType.income] ?? const [])
+        .map(sanitizePromptCategoryName)
+        .where((name) => name.isNotEmpty)
+        .toList();
     final todayStr = toDbDate(today);
 
     const systemInstruction = '''
