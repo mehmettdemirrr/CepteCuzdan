@@ -4,6 +4,7 @@ import '../../../core/format/dates.dart';
 import '../../../core/format/money.dart';
 import '../../../core/format/text.dart';
 import '../../../core/models/enums.dart';
+import '../../../core/ui/responsive.dart';
 import '../services/gemini/parsed_expense_draft.dart';
 
 /// Onay kartındaki taslağı (kalemler dahil) düzenlemek için kaydırılabilir alt sayfa.
@@ -118,18 +119,12 @@ class _DraftEditSheetState extends State<_DraftEditSheet> {
   }
 
   Future<void> _pickDate() async {
-    final minDate = DateTime(2020);
-    final maxDate = DateTime(2100);
-    final clampedInitial = _date.isBefore(minDate)
-        ? minDate
-        : _date.isAfter(maxDate)
-        ? maxDate
-        : _date;
+    final range = pickerRange(DateTime.now(), start: _date);
     final picked = await showDatePicker(
       context: context,
-      initialDate: clampedInitial,
-      firstDate: minDate,
-      lastDate: maxDate,
+      initialDate: _date,
+      firstDate: range.start,
+      lastDate: range.end,
       locale: const Locale('tr', 'TR'),
     );
     if (picked == null || !mounted) return;
@@ -190,201 +185,222 @@ class _DraftEditSheetState extends State<_DraftEditSheet> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final options = _optionsFor(_type);
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
 
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Taslağı düzenle',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                SegmentedButton<TxType>(
-                  segments: const [
-                    ButtonSegment(value: TxType.expense, label: Text('Gider')),
-                    ButtonSegment(value: TxType.income, label: Text('Gelir')),
-                  ],
-                  selected: {_type},
-                  onSelectionChanged: (sel) {
-                    final next = sel.first;
-                    setState(() {
-                      _type = next;
-                      _categoryName = _resolveCategoryForType(
-                        _categoryName,
-                        next,
-                      );
-                    });
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _amountCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+      child: ContentWidth(
+        maxWidth: kMaxFormWidth,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Taslağı düzenle',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Tutar (TL)',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  SegmentedButton<TxType>(
+                    segments: const [
+                      ButtonSegment(
+                        value: TxType.expense,
+                        label: Text('Gider'),
+                      ),
+                      ButtonSegment(value: TxType.income, label: Text('Gelir')),
+                    ],
+                    selected: {_type},
+                    onSelectionChanged: (sel) {
+                      final next = sel.first;
+                      setState(() {
+                        _type = next;
+                        _categoryName = _resolveCategoryForType(
+                          _categoryName,
+                          next,
+                        );
+                      });
+                    },
                   ),
-                  validator: (value) {
-                    final kurus = parseTlToKurus(value ?? '');
-                    if (kurus == null || kurus <= 0) {
-                      return 'Geçerli ve pozitif bir tutar girin.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: options.contains(_categoryName)
-                      ? _categoryName
-                      : options.first,
-                  decoration: const InputDecoration(
-                    labelText: 'Kategori',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(labelText: 'Tutar (TL)'),
+                    validator: (value) {
+                      final kurus = parseTlToKurus(value ?? '');
+                      if (kurus == null || kurus <= 0) {
+                        return 'Geçerli ve pozitif bir tutar girin.';
+                      }
+                      return null;
+                    },
                   ),
-                  items: [
-                    for (final name in options)
-                      DropdownMenuItem(value: name, child: Text(name)),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _categoryName = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _merchantCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'İşletme / Kaynak (isteğe bağlı)',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(_type),
+                    initialValue: options.contains(_categoryName)
+                        ? _categoryName
+                        : options.first,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Kategori'),
+                    items: [
+                      for (final name in options)
+                        DropdownMenuItem(
+                          value: name,
+                          child: Text(name, overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _categoryName = v);
+                    },
                   ),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    alignment: Alignment.centerLeft,
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _merchantCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'İşletme / Kaynak (isteğe bağlı)',
+                    ),
                   ),
-                  onPressed: _pickDate,
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Text('Tarih: ${toDbDate(_date)}'),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      alignment: Alignment.centerLeft,
+                    ),
+                    onPressed: _pickDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text('Tarih: ${toDbDate(_date)}'),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
                         'Ürün kalemleri',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _addItemRow,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Kalem ekle'),
-                    ),
-                  ],
-                ),
-                for (var i = 0; i < _itemRows.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: TextFormField(
-                            controller: _itemRows[i].nameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Ürün',
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (value) {
-                              final name = (value ?? '').trim();
-                              final priceText = _itemRows[i].priceCtrl.text
-                                  .trim();
-                              if (name.isEmpty && priceText.isNotEmpty) {
-                                return 'Ürün adı girin';
-                              }
-                              return null;
-                            },
-                          ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: _itemRows[i].priceCtrl,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
-                            ),
-                            decoration: const InputDecoration(
-                              labelText: 'Tutar (TL)',
-                              isDense: true,
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (value) {
-                              final name = _itemRows[i].nameCtrl.text.trim();
-                              final priceText = (value ?? '').trim();
-                              if (name.isEmpty && priceText.isEmpty) {
-                                return null;
-                              }
-                              final kurus = parseTlToKurus(priceText);
-                              if (kurus == null || kurus <= 0) {
-                                return 'Geçerli tutar';
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Kalemi sil',
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          onPressed: () => _removeItemRow(i),
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ],
-                    ),
+                        onPressed: _addItemRow,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Kalem ekle'),
+                      ),
+                    ],
                   ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.end,
-                  children: [
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Vazgeç'),
+                  for (var i = 0; i < _itemRows.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _buildItemRow(i, largeText: largeText),
                     ),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(48, 48),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.end,
+                    children: [
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Vazgeç'),
                       ),
-                      onPressed: _submit,
-                      child: const Text('Taslağı güncelle'),
-                    ),
-                  ],
-                ),
-              ],
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: _submit,
+                        child: const Text('Taslağı güncelle'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildItemRow(int i, {required bool largeText}) {
+    final nameField = TextFormField(
+      controller: _itemRows[i].nameCtrl,
+      decoration: const InputDecoration(
+        labelText: 'Ürün',
+        constraints: BoxConstraints(minHeight: 48),
+      ),
+      validator: (value) {
+        final name = (value ?? '').trim();
+        final priceText = _itemRows[i].priceCtrl.text.trim();
+        if (name.isEmpty && priceText.isNotEmpty) {
+          return 'Ürün adı girin';
+        }
+        return null;
+      },
+    );
+    final priceField = TextFormField(
+      controller: _itemRows[i].priceCtrl,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: const InputDecoration(
+        labelText: 'Tutar (TL)',
+        constraints: BoxConstraints(minHeight: 48),
+      ),
+      validator: (value) {
+        final name = _itemRows[i].nameCtrl.text.trim();
+        final priceText = (value ?? '').trim();
+        if (name.isEmpty && priceText.isEmpty) {
+          return null;
+        }
+        final kurus = parseTlToKurus(priceText);
+        if (kurus == null || kurus <= 0) {
+          return 'Geçerli tutar';
+        }
+        return null;
+      },
+    );
+    final deleteBtn = IconButton(
+      tooltip: 'Kalemi sil',
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      onPressed: () => _removeItemRow(i),
+      icon: const Icon(Icons.delete_outline),
+    );
+
+    if (largeText) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: nameField),
+              deleteBtn,
+            ],
+          ),
+          const SizedBox(height: 6),
+          priceField,
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 3, child: nameField),
+        const SizedBox(width: 6),
+        Expanded(flex: 2, child: priceField),
+        deleteBtn,
+      ],
     );
   }
 }

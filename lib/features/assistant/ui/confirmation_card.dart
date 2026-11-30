@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/format/dates.dart';
 import '../../../core/format/money.dart';
 import '../../../core/models/enums.dart';
+import '../../../core/ui/app_theme.dart';
+import '../../../core/ui/widgets/amount_text.dart';
+import '../../../core/ui/widgets/app_card.dart';
 import '../state/assistant_controller.dart';
 
 /// AI tarafından üretilen işlem taslağının onay kartı.
@@ -17,13 +21,13 @@ class ConfirmationCard extends StatelessWidget {
     required this.onEdit,
     required this.onCancel,
     this.saveErrorMessage,
-    this.currencyStyle = CurrencyStyle.symbol,
+    this.currencyStyle,
   });
 
   final PendingDraft pending;
   final bool isSaving;
   final String? saveErrorMessage;
-  final CurrencyStyle currencyStyle;
+  final CurrencyStyle? currencyStyle;
   final VoidCallback onSave;
   final VoidCallback onEdit;
   final VoidCallback onCancel;
@@ -32,11 +36,13 @@ class ConfirmationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final money = MoneyColors.of(context);
     final draft = pending.draft;
-    final amountText = formatKurus(
-      tlToKurus(draft.amountTl),
-      style: currencyStyle,
-    );
+    final effectiveStyle =
+        currencyStyle ??
+        Provider.of<CurrencyStyle?>(context) ??
+        CurrencyStyle.symbol;
+    final amountKurus = tlToKurus(draft.amountTl);
     final typeLabel = draft.type == TxType.income ? 'Gelir' : 'Gider';
     final sourceLabel = switch (draft.source) {
       TxSource.receipt => 'Fiş',
@@ -44,193 +50,214 @@ class ConfirmationCard extends StatelessWidget {
       TxSource.chat => 'Sohbet',
       TxSource.manual => 'Manuel',
     };
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      color: pending.isSaved
-          ? scheme.tertiaryContainer
-          : scheme.surfaceContainerHigh,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+    return Provider<CurrencyStyle>.value(
+      value: effectiveStyle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: AppCard(
+          padding: EdgeInsets.zero,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  pending.isSaved
-                      ? Icons.check_circle_outline
-                      : Icons.receipt_long_outlined,
-                  color: pending.isSaved
-                      ? scheme.onTertiaryContainer
-                      : scheme.primary,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    pending.isSaved
-                        ? 'Kaydedildi'
-                        : 'Onay bekleyen $typeLabel ($sourceLabel)',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: pending.isSaved
-                          ? scheme.onTertiaryContainer
-                          : scheme.onSurface,
+                Row(
+                  children: [
+                    Icon(
+                      pending.isSaved
+                          ? Icons.check_circle_outline
+                          : Icons.receipt_long_outlined,
+                      color: pending.isSaved ? money.income : scheme.primary,
                     ),
-                  ),
-                ),
-                if (pending.isSaved)
-                  IconButton(
-                    tooltip: 'Kartı kapat',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    onPressed: onCancel,
-                    icon: Icon(Icons.close, color: scheme.onTertiaryContainer),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              amountText,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: pending.isSaved
-                    ? scheme.onTertiaryContainer
-                    : scheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                _InfoChip(
-                  icon: Icons.category_outlined,
-                  label: draft.categoryName,
-                ),
-                _InfoChip(
-                  icon: Icons.calendar_today_outlined,
-                  label: toDbDate(draft.date),
-                ),
-                if (draft.merchant != null && draft.merchant!.trim().isNotEmpty)
-                  _InfoChip(
-                    icon: Icons.storefront_outlined,
-                    label: draft.merchant!,
-                  ),
-              ],
-            ),
-            if (draft.usedDefaultDate || draft.usedFallbackCategory) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  if (draft.usedDefaultDate)
-                    _WarningNote(
-                      text: 'Tarih okunamadı, bugün seçildi.',
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  if (draft.usedFallbackCategory)
-                    _WarningNote(
-                      text: 'Kategori eşleşmedi, Diğer seçildi.',
-                      color: scheme.onSurfaceVariant,
-                    ),
-                ],
-              ),
-            ],
-            if (draft.items.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              const SizedBox(height: 6),
-              Text(
-                'Ürün kalemleri (${draft.items.length})',
-                style: theme.textTheme.labelMedium,
-              ),
-              const SizedBox(height: 4),
-              for (final item in draft.items)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.quantity == 1
-                              ? item.name
-                              : '${item.name} ×${item.quantity}',
-                          style: theme.textTheme.bodySmall,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pending.isSaved
+                            ? 'Kaydedildi'
+                            : 'Onay bekleyen $typeLabel ($sourceLabel)',
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: pending.isSaved
+                              ? money.income
+                              : scheme.onSurface,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        formatKurus(
-                          tlToKurus(item.priceTl),
-                          style: currencyStyle,
+                    ),
+                    if (pending.isSaved)
+                      IconButton(
+                        tooltip: 'Kartı kapat',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
                         ),
-                        style: theme.textTheme.bodySmall,
+                        onPressed: onCancel,
+                        icon: Icon(Icons.close, color: scheme.onSurfaceVariant),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: AmountText(
+                    amountKurus,
+                    type: draft.type,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    _InfoChip(
+                      icon: Icons.category_outlined,
+                      label: draft.categoryName,
+                    ),
+                    _InfoChip(
+                      icon: Icons.calendar_today_outlined,
+                      label: toDbDate(draft.date),
+                    ),
+                    if (draft.merchant != null &&
+                        draft.merchant!.trim().isNotEmpty)
+                      _InfoChip(
+                        icon: Icons.storefront_outlined,
+                        label: draft.merchant!,
+                      ),
+                  ],
+                ),
+                if (draft.usedDefaultDate || draft.usedFallbackCategory) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (draft.usedDefaultDate)
+                        _WarningNote(
+                          text: 'Tarih okunamadı, bugün seçildi.',
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      if (draft.usedFallbackCategory)
+                        _WarningNote(
+                          text: 'Kategori eşleşmedi, Diğer seçildi.',
+                          color: scheme.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
+                ],
+                if (draft.items.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Divider(height: 1),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Ürün kalemleri (${draft.items.length})',
+                    style: theme.textTheme.labelMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  for (final item in draft.items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: largeText
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.quantity == 1
+                                      ? item.name
+                                      : '${item.name} ×${item.quantity}',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                AmountText(
+                                  tlToKurus(item.priceTl),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            )
+                          : Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item.quantity == 1
+                                        ? item.name
+                                        : '${item.name} ×${item.quantity}',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                AmountText(
+                                  tlToKurus(item.priceTl),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                    ),
+                ],
+                if (saveErrorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(Icons.error_outline, size: 18, color: scheme.error),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          saveErrorMessage!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.error,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                ),
-            ],
-            if (saveErrorMessage != null) ...[
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(Icons.error_outline, size: 18, color: scheme.error),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      saveErrorMessage!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
+                ],
+                if (!pending.isSaved) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: isSaving ? null : onSave,
+                        icon: isSaving
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.check),
+                        label: Text(isSaving ? 'Kaydediliyor…' : 'Kaydet'),
                       ),
-                    ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: isSaving ? null : onEdit,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Düzenle'),
+                      ),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: isSaving ? null : onCancel,
+                        icon: const Icon(Icons.close),
+                        label: const Text('İptal'),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
-            if (!pending.isSaved) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: isSaving ? null : onSave,
-                    icon: isSaving
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.check),
-                    label: Text(isSaving ? 'Kaydediliyor…' : 'Kaydet'),
-                  ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: isSaving ? null : onEdit,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Düzenle'),
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: isSaving ? null : onCancel,
-                    icon: const Icon(Icons.close),
-                    label: const Text('İptal'),
-                  ),
-                ],
-              ),
-            ],
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -249,17 +276,21 @@ class _InfoChip extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: scheme.onSurfaceVariant),
+            Icon(icon, size: 14, color: scheme.onSurface),
             const SizedBox(width: 4),
             Flexible(
-              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurface),
+              ),
             ),
           ],
         ),
