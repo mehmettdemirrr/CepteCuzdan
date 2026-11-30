@@ -51,7 +51,7 @@ Future<TestDeps> _fullData() async {
       category: 3,
       merchant: 'Elektrik faturası',
       note: 'Kasım ayı',
-      date: _today.subtract(const Duration(days: 8)),
+      date: weekOf(_today).start.subtract(const Duration(days: 3)),
     ),
   );
   await d.budgets.upsert(Budget(month: month, limitAmount: 2500000));

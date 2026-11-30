@@ -46,7 +46,7 @@ Future<TestDeps> _fullData() async {
   await d.txs.add(_tx(24000, category: 2, merchant: 'Taksi'));
   await d.txs.add(_tx(29000, category: 3));
   await d.txs.add(
-    _tx(10000, date: _today.subtract(const Duration(days: 8))),
+    _tx(10000, date: weekOf(_today).start.subtract(const Duration(days: 3))),
   ); // önceki dönem
   await d.budgets.upsert(Budget(month: month, limitAmount: 150000));
   await d.budgets.upsert(
