@@ -1,6 +1,7 @@
 import 'package:cepte_cuzdan/core/format/dates.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
+import 'package:cepte_cuzdan/core/ui/widgets/hero_card.dart';
 import 'package:cepte_cuzdan/features/reports/report_screen.dart';
 import 'package:cepte_cuzdan/features/settings/settings_screen.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -77,6 +78,51 @@ void main() {
       expect(find.text(rangeLabelForTest(prev)), findsOneWidget);
     },
   );
+  group('yeni görünüm', () {
+    testWidgets('toplam gider kahraman kartta', (t) async {
+      final d = TestDeps();
+      await d.txs.add(tx(12000, today));
+      await pumpApp(t, const ReportScreen(), deps: d);
+      await t.pumpAndSettle();
+      expect(
+        find.ancestor(
+          of: find.text('Toplam gider'),
+          matching: find.byType(HeroCard),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('çubuklar: bu dönem birincil, önceki %30, köşeler yuvarlak', (
+      t,
+    ) async {
+      final d = TestDeps();
+      await d.txs.add(tx(12000, today));
+      await d.txs.add(tx(5000, lastWeekDay));
+      await pumpApp(t, const ReportScreen(), deps: d);
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.byType(BarChart),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final primary = Theme.of(t.element(find.byType(BarChart)))
+          .colorScheme
+          .primary;
+      final rods = t
+          .widget<BarChart>(find.byType(BarChart))
+          .data
+          .barGroups
+          .first
+          .barRods;
+      expect(rods[0].color, primary.withValues(alpha: 0.3)); // önceki
+      expect(rods[1].color, primary); // bu dönem
+      for (final r in rods) {
+        expect(r.borderRadius, isNot(BorderRadius.zero));
+        expect(r.borderRadius, isNotNull);
+      }
+    });
+  });
 }
 
 /// Ay etiketi: "Kasım 2026".

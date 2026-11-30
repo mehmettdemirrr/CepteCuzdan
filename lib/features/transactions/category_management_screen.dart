@@ -5,6 +5,7 @@ import '../../core/ui/responsive.dart';
 
 import '../../core/models/category.dart';
 import '../../core/models/enums.dart';
+import '../../core/ui/widgets/app_card.dart';
 import '../../core/ui/widgets/category_avatar.dart';
 import 'category_editor_sheet.dart';
 import 'category_provider.dart';
@@ -86,24 +87,31 @@ class _CategoryList extends StatelessWidget {
       top: false,
       child: ContentWidth(
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 88),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
           children: [
-            for (final c in categories)
-              ListTile(
-                leading: CategoryAvatar(c),
-                title: Text(c.name),
-                subtitle: c.isDefault ? const Text('Varsayılan') : null,
-                onTap: () =>
-                    showCategoryEditor(context, type: type, initial: c),
-                trailing: c.isDefault
-                    ? null
-                    : IconButton(
-                        key: Key('delete-category-${c.id}'),
-                        tooltip: 'Sil',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _delete(context, c),
-                      ),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                children: [
+                  for (final c in categories)
+                    ListTile(
+                      leading: CategoryAvatar(c),
+                      title: Text(c.name),
+                      subtitle: c.isDefault ? const Text('Varsayılan') : null,
+                      onTap: () =>
+                          showCategoryEditor(context, type: type, initial: c),
+                      trailing: c.isDefault
+                          ? null
+                          : IconButton(
+                              key: Key('delete-category-${c.id}'),
+                              tooltip: 'Sil',
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => _delete(context, c),
+                            ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),

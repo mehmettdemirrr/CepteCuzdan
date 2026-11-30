@@ -9,88 +9,87 @@ class _ComparisonChart extends StatelessWidget {
     final categories = context.watch<CategoryProvider>();
     final theme = Theme.of(context);
     final rows = data.rows;
-    final previousColor = theme.colorScheme.outlineVariant;
+    final currentColor = theme.colorScheme.primary;
+    final previousColor = currentColor.withValues(alpha: 0.3);
+    const rodRadius = BorderRadius.vertical(top: Radius.circular(6));
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Wrap(
-              spacing: 16,
-              children: [
-                _Legend(color: theme.colorScheme.primary, label: 'Bu dönem'),
-                _Legend(color: previousColor, label: 'Önceki dönem'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Semantics(
-              label:
-                  'Bu dönem ve önceki dönem: '
-                  '${[for (final r in rows) '${categories.byId(r.categoryId)?.name ?? 'Kategori'} ${spokenAmount(r.current)}, önceki ${spokenAmount(r.previous)}'].join('; ')}',
-              container: true,
-              excludeSemantics: true,
-              child: SizedBox(
-                height: chartHeight(context),
-                child: BarChart(
-                  BarChartData(
-                    alignment: BarChartAlignment.spaceAround,
-                    gridData: const FlGridData(show: false),
-                    borderData: FlBorderData(show: false),
-                    barTouchData: BarTouchData(enabled: false),
-                    titlesData: FlTitlesData(
-                      leftTitles: const AxisTitles(),
-                      rightTitles: const AxisTitles(),
-                      topTitles: const AxisTitles(),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: 32,
-                          getTitlesWidget: (value, meta) {
-                            final c = categories.byId(
-                              rows[value.toInt()].categoryId,
-                            );
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Icon(
-                                iconFor(c?.icon ?? ''),
-                                size: 20,
-                                color: Color(c?.color ?? 0xFF9E9E9E),
-                              ),
-                            );
-                          },
-                        ),
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 16,
+            children: [
+              _Legend(color: currentColor, label: 'Bu dönem'),
+              _Legend(color: previousColor, label: 'Önceki dönem'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Semantics(
+            label:
+                'Bu dönem ve önceki dönem: '
+                '${[for (final r in rows) '${categories.byId(r.categoryId)?.name ?? 'Kategori'} ${spokenAmount(r.current)}, önceki ${spokenAmount(r.previous)}'].join('; ')}',
+            container: true,
+            excludeSemantics: true,
+            child: SizedBox(
+              height: chartHeight(context),
+              child: BarChart(
+                BarChartData(
+                  alignment: BarChartAlignment.spaceAround,
+                  gridData: const FlGridData(show: false),
+                  borderData: FlBorderData(show: false),
+                  barTouchData: BarTouchData(enabled: false),
+                  titlesData: FlTitlesData(
+                    leftTitles: const AxisTitles(),
+                    rightTitles: const AxisTitles(),
+                    topTitles: const AxisTitles(),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        reservedSize: 32,
+                        getTitlesWidget: (value, meta) {
+                          final c = categories.byId(
+                            rows[value.toInt()].categoryId,
+                          );
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Icon(
+                              iconFor(c?.icon ?? ''),
+                              size: 20,
+                              color: Color(c?.color ?? 0xFF9E9E9E),
+                            ),
+                          );
+                        },
                       ),
                     ),
-                    barGroups: [
-                      for (var i = 0; i < rows.length; i++)
-                        BarChartGroupData(
-                          x: i,
-                          barsSpace: 3,
-                          barRods: [
-                            BarChartRodData(
-                              toY: rows[i].previous / 100,
-                              color: previousColor,
-                              width: 10,
-                            ),
-                            BarChartRodData(
-                              toY: rows[i].current / 100,
-                              color: Color(
-                                categories.byId(rows[i].categoryId)?.color ??
-                                    theme.colorScheme.primary.toARGB32(),
-                              ),
-                              width: 10,
-                            ),
-                          ],
-                        ),
-                    ],
                   ),
+                  barGroups: [
+                    for (var i = 0; i < rows.length; i++)
+                      BarChartGroupData(
+                        x: i,
+                        barsSpace: 3,
+                        barRods: [
+                          BarChartRodData(
+                            toY: rows[i].previous / 100,
+                            color: previousColor,
+                            width: 10,
+                            borderRadius: rodRadius,
+                          ),
+                          BarChartRodData(
+                            toY: rows[i].current / 100,
+                            color: currentColor,
+                            width: 10,
+                            borderRadius: rodRadius,
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

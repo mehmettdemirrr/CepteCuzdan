@@ -1,16 +1,19 @@
 part of '../report_screen.dart';
 
 class ChangeBadge extends StatelessWidget {
-  const ChangeBadge(this.change, {super.key});
+  const ChangeBadge(this.change, {super.key, this.color});
 
   /// `null` = önceki dönemde harcama yok.
   final int? change;
+
+  /// Verilirse renk yerine bu kullanılır (kahraman kartta beyaz).
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final money = MoneyColors.of(context);
     final c = change;
-    final (text, color) = switch (c) {
+    final (text, tone) = switch (c) {
       null => ('Yeni', Theme.of(context).colorScheme.primary),
       0 => ('%0', Theme.of(context).colorScheme.outline),
       // Giderde artış kötü (gider rengi), azalış iyi (gelir rengi).
@@ -20,7 +23,8 @@ class ChangeBadge extends StatelessWidget {
     return Text(
       text,
       semanticsLabel: spokenChange(c),
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+      style: Theme.of(context).textTheme.labelMedium
+          ?.copyWith(color: color ?? tone),
     );
   }
 }
@@ -33,6 +37,8 @@ String spokenChange(int? change) => switch (change) {
   _ => 'yüzde ${-change} azaldı',
 };
 
+/// Gradyanlı kahraman kart: dönemin toplam gideri (sayan tutar), önceki
+/// döneme göre değişim ve (kategori seçili değilse) gelir.
 class _TotalsCard extends StatelessWidget {
   const _TotalsCard({required this.data});
   final ReportData data;
@@ -40,58 +46,79 @@ class _TotalsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final money = MoneyColors.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        // Büyük yazıda / dar ekranda Gelir alt satıra iner.
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          spacing: 16,
-          runSpacing: 12,
-          children: [
+    // Gradyanda yarı saydam beyaz 4,5:1'in altına düşer; hep tam beyaz.
+    const soft = Colors.white;
+    return HeroCard(
+      // Büyük yazıda / dar ekranda Gelir alt satıra iner.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 16,
+        runSpacing: 12,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Toplam gider',
+                style: theme.textTheme.labelLarge?.copyWith(color: soft),
+              ),
+              const SizedBox(height: 4),
+              AnimatedAmount(
+                data.currentTotal,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (data.currentTotal > 0 || data.previousTotal > 0)
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: HeroCard.chipColor,
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        child: ChangeBadge(
+                          data.totalChange,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'önceki döneme göre',
+                      style: theme.textTheme.bodySmall?.copyWith(color: soft),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          if (data.categoryId == null)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Toplam gider', style: theme.textTheme.labelLarge),
+                Text(
+                  'Gelir',
+                  style: theme.textTheme.labelLarge?.copyWith(color: soft),
+                ),
                 const SizedBox(height: 4),
-                AmountText(
-                  data.currentTotal,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: money.expense,
+                AnimatedAmount(
+                  data.incomeTotal,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 2),
-                if (data.currentTotal > 0 || data.previousTotal > 0)
-                  Wrap(
-                    spacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      ChangeBadge(data.totalChange),
-                      Text(
-                        'önceki döneme göre',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
               ],
             ),
-            if (data.categoryId == null)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Gelir', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 4),
-                  AmountText(
-                    data.incomeTotal,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: money.income,
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }

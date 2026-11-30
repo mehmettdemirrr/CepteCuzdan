@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../app_theme.dart';
+
 /// Liste ya da grafik boşken gösterilen ikon + mesaj (+ isteğe bağlı düğme).
 class EmptyState extends StatelessWidget {
   const EmptyState({
@@ -22,7 +24,15 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: theme.colorScheme.outline),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: BrandColors.of(context).heroGradient,
+              ),
+              child: Icon(icon, size: 36, color: Colors.white),
+            ),
             const SizedBox(height: 12),
             Text(
               message,
