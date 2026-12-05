@@ -222,6 +222,160 @@ void main() {
           expect(draft.items.first.quantity, lessThanOrEqualTo(10000));
         },
       );
+
+      test(
+        '60 karakterden uzun kategori adı prompt kısaltmasıyla dönse bile Diğer yerine orijinaline eşlenir',
+        () {
+          const longCategory =
+              'Çok Uzun Özel Kategori Adı — Aylık Düzenli Ev Ve Mutfak İhtiyaçları Harcaması';
+          expect(longCategory.length, greaterThan(maxPromptCategoryNameLength));
+          final shortened = sanitizePromptCategoryName(longCategory);
+          expect(shortened.length, lessThanOrEqualTo(maxPromptCategoryNameLength));
+
+          final res = validateDraftMap(
+            map: {
+              'type': 'expense',
+              'amount': 240.0,
+              'category': shortened,
+              'date': '2026-11-30',
+            },
+            today: DateTime(2026, 11, 30),
+            categoriesByType: const {
+              TxType.expense: [longCategory, 'Market', 'Diğer'],
+            },
+            source: TxSource.chat,
+          );
+
+          expect(res, isA<ExpenseDraftSuccess>());
+          final draft = (res as ExpenseDraftSuccess).draft;
+          expect(draft.categoryName, longCategory);
+          expect(draft.usedFallbackCategory, isFalse);
+        },
+      );
+
+      test(
+        '120 ve 60 karakterlik kesmeler çoklu UTF-16 emojilerini ortadan bölmez',
+        () {
+          bool hasLoneSurrogate(String s) {
+            for (var i = 0; i < s.length; i++) {
+              final unit = s.codeUnitAt(i);
+              if (unit >= 0xD800 && unit <= 0xDBFF) {
+                if (i + 1 >= s.length) return true;
+                final next = s.codeUnitAt(i + 1);
+                if (next < 0xDC00 || next > 0xDFFF) return true;
+                i++;
+              } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+                return true;
+              }
+            }
+            return false;
+          }
+
+          final merchantWithEmoji = '${'A' * 119}👨‍👩‍👧‍👦🇹🇷';
+          final itemWithEmoji = '${'B' * 119}☕️🎉';
+          final categoryWithEmoji = '${'C' * 59}🛒🏠';
+
+          final shortenedCat = sanitizePromptCategoryName(categoryWithEmoji);
+          expect(hasLoneSurrogate(shortenedCat), isFalse);
+          expect(shortenedCat, '${'C' * 59}🛒');
+
+          final res = validateDraftMap(
+            map: {
+              'type': 'expense',
+              'amount': 95.0,
+              'merchant': merchantWithEmoji,
+              'category': 'Market',
+              'date': '2026-11-30',
+              'items': [
+                {'name': itemWithEmoji, 'quantity': 1, 'price': 95.0},
+              ],
+            },
+            today: DateTime(2026, 11, 30),
+            categoriesByType: const {
+              TxType.expense: ['Market', 'Diğer'],
+            },
+            source: TxSource.receipt,
+          );
+
+          expect(res, isA<ExpenseDraftSuccess>());
+          final draft = (res as ExpenseDraftSuccess).draft;
+          expect(hasLoneSurrogate(draft.merchant!), isFalse);
+          expect(draft.merchant, '${'A' * 119}👨‍👩‍👧‍👦');
+          expect(hasLoneSurrogate(draft.items.first.name), isFalse);
+          expect(draft.items.first.name, '${'B' * 119}☕️');
+        },
+      );
+
+      test(
+        'fiş kalemindeki geçerli indirim tutarı discountTl olarak ayrıştırılır, geçersizi yoksayılır',
+        () {
+          final res = validateDraftMap(
+            map: {
+              'type': 'expense',
+              'amount': 138.50,
+              'merchant': 'A101',
+              'category': 'Market',
+              'date': '2026-11-30',
+              'items': [
+                {
+                  'name': 'TORKU SÜT',
+                  'quantity': 1,
+                  'price': 43.50,
+                  'discount': 26.0,
+                },
+                {
+                  'name': 'PATATES',
+                  'quantity': 1,
+                  'price': 95.0,
+                  'discount': -5,
+                },
+              ],
+            },
+            today: DateTime(2026, 11, 30),
+            categoriesByType: const {
+              TxType.expense: ['Market', 'Diğer'],
+            },
+            source: TxSource.receipt,
+          );
+
+          expect(res, isA<ExpenseDraftSuccess>());
+          final draft = (res as ExpenseDraftSuccess).draft;
+          expect(draft.items[0].priceTl, 43.50);
+          expect(draft.items[0].discountTl, 26.0);
+          expect(draft.items[1].priceTl, 95.0);
+          expect(draft.items[1].discountTl, isNull);
+        },
+      );
+
+      test(
+        'A101 ön eki düşmüş YENI MAGAZACILIK A.S. mağaza adı A101 Yeni Mağazacılık A.Ş. olarak düzeltilir',
+        () {
+          for (final rawMerchant in [
+            'YENI MAGAZACILIK A.S.',
+            'BİM Yeni Mağazacılık A.Ş.',
+          ]) {
+            final res = validateDraftMap(
+              map: {
+                'type': 'expense',
+                'amount': 335.75,
+                'merchant': rawMerchant,
+                'category': 'Market',
+                'date': '2026-11-30',
+              },
+              today: DateTime(2026, 11, 30),
+              categoriesByType: const {
+                TxType.expense: ['Market', 'Diğer'],
+              },
+              source: TxSource.receipt,
+            );
+            expect(res, isA<ExpenseDraftSuccess>());
+            expect(
+              (res as ExpenseDraftSuccess).draft.merchant,
+              'A101 Yeni Mağazacılık A.Ş.',
+            );
+          }
+        },
+      );
     },
   );
 

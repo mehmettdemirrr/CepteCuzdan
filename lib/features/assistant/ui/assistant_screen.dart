@@ -482,8 +482,10 @@ class _VoiceListeningBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 partialText.isEmpty
-                    ? 'Dinleniyor… Türkçe konuşabilirsiniz.'
+                    ? 'Dinleniyor… Bitince "Bitir"e dokunun.'
                     : partialText,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onPrimaryContainer,
                 ),

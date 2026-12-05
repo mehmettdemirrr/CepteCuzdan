@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../../../core/models/enums.dart';
@@ -89,6 +90,14 @@ class ExpenseDraftService {
       );
     } on FirebaseAIException catch (e) {
       debugPrint('ExpenseDraftService: FirebaseAIException (${e.runtimeType})');
+      return const ExpenseDraftFailure(
+        ExpenseDraftError(
+          code: ExpenseDraftErrorCode.networkOrService,
+          userMessage: 'AI servisine şu an ulaşılamıyor. İnternet bağlantınızı kontrol edin veya manuel ekleyin.',
+        ),
+      );
+    } on FirebaseException catch (e) {
+      debugPrint('ExpenseDraftService: FirebaseException (${e.code})');
       return const ExpenseDraftFailure(
         ExpenseDraftError(
           code: ExpenseDraftErrorCode.networkOrService,

@@ -559,13 +559,23 @@ class AssistantController extends ChangeNotifier {
       );
 
       final items = draft.items
-          .map(
-            (i) => ReceiptItem(
-              name: i.name,
+          .map((i) {
+            var itemName = i.name;
+            if (i.discountTl != null &&
+                i.discountTl! > 0 &&
+                !itemName.toLowerCase().contains('indirim')) {
+              final disc = formatKurus(
+                tlToKurus(i.discountTl!),
+                style: currencyStyle,
+              );
+              itemName = '$itemName ($disc indirim)';
+            }
+            return ReceiptItem(
+              name: itemName,
               quantity: i.quantity,
               price: tlToKurus(i.priceTl),
-            ),
-          )
+            );
+          })
           .where((i) => i.price > 0)
           .toList();
 

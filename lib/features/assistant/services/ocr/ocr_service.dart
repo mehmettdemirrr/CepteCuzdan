@@ -250,7 +250,22 @@ class MlKitTextOcrEngine implements TextOcrEngine {
     try {
       final inputImage = InputImage.fromFilePath(imagePath);
       final recognized = await recognizer.processImage(inputImage);
-      return recognized.text;
+      final positionedLines = <OcrTextLine>[
+        for (final block in recognized.blocks)
+          for (final line in block.lines)
+            OcrTextLine(
+              text: line.text,
+              left: line.boundingBox.left,
+              top: line.boundingBox.top,
+              right: line.boundingBox.right,
+              bottom: line.boundingBox.bottom,
+              angleDegrees: line.angle,
+            ),
+      ];
+      if (positionedLines.isEmpty) {
+        return recognized.text;
+      }
+      return reconstructReceiptLines(positionedLines);
     } finally {
       await recognizer.close();
     }

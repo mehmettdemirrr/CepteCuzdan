@@ -62,7 +62,9 @@ void main() {
       expect(find.textContaining('320,00'), findsOneWidget);
       expect(find.text('Migros'), findsOneWidget);
       expect(find.text('Market'), findsOneWidget);
-      expect(find.textContaining('Süt 1L'), findsOneWidget);
+      expect(find.text('Süt 1L ×2'), findsOneWidget);
+      expect(find.textContaining('×2.0'), findsNothing);
+      expect(find.text('Peynir'), findsOneWidget);
       expect(find.textContaining('Tarih okunamadı'), findsOneWidget);
       expect(find.textContaining('Diğer seçildi'), findsOneWidget);
 
@@ -152,4 +154,56 @@ void main() {
     expect(t.takeException(), isNull);
     expect(find.text('Kayıt hatası oluştu.'), findsOneWidget);
   });
+
+  testWidgets(
+    'fiş kalemlerinde miktar, birim fiyat ve uygulanan indirim bilgisi görünür',
+    (t) async {
+      final pending = PendingDraft(
+        draftId: 'draft-qty',
+        draft: ParsedExpenseDraft(
+          type: TxType.expense,
+          amountTl: 218.50,
+          merchant: 'A101',
+          date: DateTime(2026, 11, 30),
+          categoryName: 'Market',
+          source: TxSource.receipt,
+          usedDefaultDate: false,
+          usedFallbackCategory: false,
+          items: const [
+            ParsedReceiptItem(name: 'Ekmek', quantity: 1.0, priceTl: 15.0),
+            ParsedReceiptItem(name: 'Süt', quantity: 2.0, priceTl: 70.0),
+            ParsedReceiptItem(name: 'Domates', quantity: 1.5, priceTl: 90.0),
+            ParsedReceiptItem(
+              name: 'TORKU SÜT',
+              quantity: 1.0,
+              priceTl: 43.50,
+              discountTl: 26.0,
+            ),
+          ],
+        ),
+      );
+
+      await pumpApp(
+        t,
+        ConfirmationCard(
+          pending: pending,
+          isSaving: false,
+          onSave: () {},
+          onEdit: () {},
+          onCancel: () {},
+        ),
+      );
+      await t.pumpAndSettle();
+
+      expect(find.text('Ekmek'), findsOneWidget);
+      expect(find.text('Süt ×2'), findsOneWidget);
+      expect(find.textContaining('×2.0'), findsNothing);
+      expect(find.text('₺35,00 / adet'), findsOneWidget);
+      expect(find.text('Domates ×1,5'), findsOneWidget);
+      expect(find.text('₺60,00 / birim'), findsOneWidget);
+      expect(find.text('TORKU SÜT'), findsOneWidget);
+      expect(find.text('₺69,50'), findsOneWidget);
+      expect(find.text('-₺26,00 indirim'), findsOneWidget);
+    },
+  );
 }

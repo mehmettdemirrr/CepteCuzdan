@@ -5,6 +5,7 @@ import '../../../../core/format/money.dart';
 import '../../../../core/format/text.dart';
 import '../../../../core/models/default_categories.dart';
 import '../../../../core/models/enums.dart';
+import 'expense_draft_prompt.dart';
 import 'parsed_expense_draft.dart';
 
 final _isoDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -122,9 +123,11 @@ ExpenseDraftResult validateDraftMap({
     );
   }
 
-  final merchant = _parseOptionalString(
-    map['merchant'],
-    maxLength: maxParsedMerchantLength,
+  final merchant = _normalizeMerchant(
+    _parseOptionalString(
+      map['merchant'],
+      maxLength: maxParsedMerchantLength,
+    ),
   );
   final normalizedToday = DateTime(today.year, today.month, today.day);
   final (date, usedDefaultDate) = _parseDate(map['date'], normalizedToday);
@@ -275,10 +278,27 @@ String? _parseOptionalString(Object? raw, {int? maxLength}) {
   if (raw is! String) return null;
   final trimmed = raw.trim();
   if (trimmed.isEmpty) return null;
-  if (maxLength != null && trimmed.length > maxLength) {
-    return trimmed.substring(0, maxLength).trimRight();
+  if (maxLength != null) {
+    return truncateGraphemes(trimmed, maxLength);
   }
   return trimmed;
+}
+
+/// Bilinen zincir market fişlerinde OCR/model marka ön ekini düşürdüyse düzeltir
+/// (ör. `YENI MAGAZACILIK A.S.` -> `A101 Yeni Mağazacılık A.Ş.`).
+String? _normalizeMerchant(String? merchant) {
+  if (merchant == null) return null;
+  final ascii = foldTr(merchant)
+      .replaceAll('ğ', 'g')
+      .replaceAll('ı', 'i')
+      .replaceAll('ç', 'c')
+      .replaceAll('ş', 's')
+      .replaceAll('ö', 'o')
+      .replaceAll('ü', 'u');
+  if (ascii.contains('yeni magazacilik') && !ascii.contains('a101')) {
+    return 'A101 Yeni Mağazacılık A.Ş.';
+  }
+  return merchant;
 }
 
 (DateTime, bool) _parseDate(Object? raw, DateTime normalizedToday) {
@@ -321,6 +341,16 @@ String? _parseOptionalString(Object? raw, {int? maxLength}) {
         return (name, false);
       }
     }
+    // Prompt'a giderken 60 karakterde kısaltılan / temizlenen kategori adı
+    // modelden kısa haliyle dönerse orijinal tam kategori adına geri eşle.
+    final sanitizedCandidate = foldTr(sanitizePromptCategoryName(candidate));
+    if (sanitizedCandidate.isNotEmpty) {
+      for (final name in allowedCategories) {
+        if (foldTr(sanitizePromptCategoryName(name)) == sanitizedCandidate) {
+          return (name, false);
+        }
+      }
+    }
   }
 
   final fallbackFolded = foldTr(fallbackCategoryName);
@@ -359,8 +389,14 @@ List<ParsedReceiptItem> _parseItems(Object? rawItems) {
     final priceTl = parsePositiveTlAmount(entry['price']);
     if (priceTl == null) continue;
     final quantity = _parsePositiveQuantity(entry['quantity']) ?? 1.0;
+    final discountTl = parsePositiveTlAmount(entry['discount']);
     result.add(
-      ParsedReceiptItem(name: name, quantity: quantity, priceTl: priceTl),
+      ParsedReceiptItem(
+        name: name,
+        quantity: quantity,
+        priceTl: priceTl,
+        discountTl: discountTl,
+      ),
     );
   }
   return List.unmodifiable(result);

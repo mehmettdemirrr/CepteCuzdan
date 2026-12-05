@@ -7,6 +7,7 @@ import '../../../core/models/enums.dart';
 import '../../../core/ui/app_theme.dart';
 import '../../../core/ui/widgets/amount_text.dart';
 import '../../../core/ui/widgets/app_card.dart';
+import '../services/gemini/parsed_expense_draft.dart';
 import '../state/assistant_controller.dart';
 
 /// AI tarafından üretilen işlem taslağının onay kartı.
@@ -159,43 +160,13 @@ class ConfirmationCard extends StatelessWidget {
                     style: theme.textTheme.labelMedium,
                   ),
                   const SizedBox(height: 4),
-                  for (final item in draft.items)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: largeText
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.quantity == 1
-                                      ? item.name
-                                      : '${item.name} ×${item.quantity}',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                                AmountText(
-                                  tlToKurus(item.priceTl),
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    item.quantity == 1
-                                        ? item.name
-                                        : '${item.name} ×${item.quantity}',
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                AmountText(
-                                  tlToKurus(item.priceTl),
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
+                  for (final item in draft.items) ...[
+                    _ReceiptItemRow(
+                      item: item,
+                      style: effectiveStyle,
+                      largeText: largeText,
                     ),
+                  ],
                 ],
                 if (saveErrorMessage != null) ...[
                   const SizedBox(height: 8),
@@ -322,4 +293,159 @@ class _WarningNote extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ReceiptItemRow extends StatelessWidget {
+  const _ReceiptItemRow({
+    required this.item,
+    required this.style,
+    required this.largeText,
+  });
+
+  final ParsedReceiptItem item;
+  final CurrencyStyle style;
+  final bool largeText;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final money = MoneyColors.of(context);
+    final brand = BrandColors.of(context);
+
+    final unitText = _formatUnitPriceText(item, style);
+    final hasDiscount = item.discountTl != null && item.discountTl! > 0;
+    final discKurus = hasDiscount ? tlToKurus(item.discountTl!) : 0;
+    final origKurus = hasDiscount ? tlToKurus(item.priceTl + item.discountTl!) : 0;
+
+    final priceWidget = Column(
+      crossAxisAlignment:
+          largeText ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+      children: [
+        if (discKurus > 0)
+          Text(
+            formatKurus(origKurus, style: style),
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              decoration: TextDecoration.lineThrough,
+              decorationColor: scheme.onSurfaceVariant,
+            ),
+          ),
+        AmountText(
+          tlToKurus(item.priceTl),
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontWeight: discKurus > 0 ? FontWeight.w600 : null,
+          ),
+        ),
+      ],
+    );
+
+    final detailsWidget = (unitText != null || discKurus > 0)
+        ? Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (unitText != null)
+                  Text(
+                    unitText,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                if (discKurus > 0)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: brand.incomeTint,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.local_offer_outlined,
+                            size: 11,
+                            color: money.income,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            '-${formatKurus(discKurus, style: style)} indirim',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: money.income,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          )
+        : null;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: largeText
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _formatItemLabel(item.name, item.quantity),
+                  style: theme.textTheme.bodySmall,
+                ),
+                ?detailsWidget,
+                const SizedBox(height: 2),
+                priceWidget,
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _formatItemLabel(item.name, item.quantity),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      ?detailsWidget,
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                priceWidget,
+              ],
+            ),
+    );
+  }
+}
+
+/// Fiş kaleminde miktar 1 ise yalnızca ürün adını, tam sayı ise ondalıksız
+/// (`×2`), ondalıklı ise Türkçe virgüllü (`×1,5`) biçimi döndürür.
+String _formatItemLabel(String name, double quantity) {
+  if (quantity == 1) return name;
+  final qtyText = quantity == quantity.roundToDouble()
+      ? quantity.toInt().toString()
+      : quantity.toString().replaceAll('.', ',');
+  return '$name ×$qtyText';
+}
+
+/// Miktar ≠ 1 ise birim fiyat metnini (`₺35,00 / adet` veya `₺60,00 / birim`) döndürür.
+String? _formatUnitPriceText(ParsedReceiptItem item, CurrencyStyle style) {
+  if (item.quantity <= 0 || item.quantity == 1) return null;
+  final unitKurus = tlToKurus(item.priceTl / item.quantity);
+  if (unitKurus <= 0) return null;
+  final unitLabel = item.quantity == item.quantity.roundToDouble()
+      ? 'adet'
+      : 'birim';
+  return '${formatKurus(unitKurus, style: style)} / $unitLabel';
 }

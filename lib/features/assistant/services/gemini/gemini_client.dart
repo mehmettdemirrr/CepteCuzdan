@@ -49,8 +49,9 @@ Schema buildExpenseDraftSchema() {
         description: 'Kullanıcının kategori listesinden seçilen kategori adı.',
       ),
       'items': Schema.array(
-        nullable: true,
-        description: 'Fiş veya ürün kalemleri.',
+        nullable: false,
+        description:
+            'Fiş, sohbet veya sesli komuttaki ürün/hizmet kalemleri. Metinde ürün adları varsa mutlaka doldur; yoksa boş dizi [] dön.',
         items: Schema.object(
           properties: {
             'name': Schema.string(description: 'Ürün veya hizmet adı.'),
@@ -59,14 +60,19 @@ Schema buildExpenseDraftSchema() {
               description: 'Miktar (varsayılan 1).',
             ),
             'price': Schema.number(
-              description: 'Satır toplamı (miktar × birim fiyat, TL).',
+              description: 'İndirim düşülmüş net satır toplamı (TL).',
+            ),
+            'discount': Schema.number(
+              nullable: true,
+              description:
+                  'Bu kaleme uygulanan indirim tutarı (TL cinsinden pozitif sayı; indirim yoksa null).',
             ),
           },
-          optionalProperties: const ['quantity'],
+          optionalProperties: const ['quantity', 'discount'],
         ),
       ),
     },
-    optionalProperties: const ['merchant', 'date', 'items'],
+    optionalProperties: const ['merchant', 'date'],
   );
 }
 

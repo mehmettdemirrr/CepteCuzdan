@@ -27,6 +27,7 @@ class _EditableItemRow {
     required String name,
     required double quantity,
     required double priceTl,
+    this.discountTl,
   }) : nameCtrl = TextEditingController(text: name),
        qtyCtrl = TextEditingController(
          text: quantity == quantity.roundToDouble()
@@ -42,6 +43,7 @@ class _EditableItemRow {
   final TextEditingController nameCtrl;
   final TextEditingController qtyCtrl;
   final TextEditingController priceCtrl;
+  final double? discountTl;
 
   void dispose() {
     nameCtrl.dispose();
@@ -92,6 +94,7 @@ class _DraftEditSheetState extends State<_DraftEditSheet> {
             name: i.name,
             quantity: i.quantity,
             priceTl: i.priceTl,
+            discountTl: i.discountTl,
           ),
         )
         .toList();
@@ -167,6 +170,7 @@ class _DraftEditSheetState extends State<_DraftEditSheet> {
           name: name,
           quantity: qty > 0 ? qty : 1,
           priceTl: priceKurus / 100.0,
+          discountTl: row.discountTl,
         ),
       );
     }

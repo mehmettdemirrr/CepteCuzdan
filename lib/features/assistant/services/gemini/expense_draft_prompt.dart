@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import '../../../../core/format/dates.dart';
 import '../../../../core/models/enums.dart';
 
@@ -14,11 +16,18 @@ final _userInputTagPattern = RegExp(
 );
 final _controlCharsPattern = RegExp(r'[\r\n\t\x00-\x1F\x7F]+');
 
+/// Metni Unicode grafem kümesi (emoji/bayrak/birleşik karakter) bütünlüğünü
+/// bozmadan en fazla [maxCharacters] karaktere kısaltır.
+String truncateGraphemes(String input, int maxCharacters) {
+  final chars = input.characters;
+  if (chars.length <= maxCharacters) return input;
+  return chars.take(maxCharacters).toString().trimRight();
+}
+
 /// Kullanıcı/fiş metnindeki sınır etiketi kaçışlarını temizler ve uzunluğu sınırlar.
 String sanitizeDraftUserInput(String rawText) {
   final stripped = rawText.replaceAll(_userInputTagPattern, '').trim();
-  if (stripped.length <= maxExpenseDraftInputLength) return stripped;
-  return stripped.substring(0, maxExpenseDraftInputLength);
+  return truncateGraphemes(stripped, maxExpenseDraftInputLength);
 }
 
 /// Kullanıcı tanımlı kategori adlarını tek satıra indirir, sınır etiketlerini
@@ -29,8 +38,7 @@ String sanitizePromptCategoryName(String rawName) {
       .replaceAll(_controlCharsPattern, ' ')
       .replaceAll(RegExp(r' {2,}'), ' ')
       .trim();
-  if (cleaned.length <= maxPromptCategoryNameLength) return cleaned;
-  return cleaned.substring(0, maxPromptCategoryNameLength).trimRight();
+  return truncateGraphemes(cleaned, maxPromptCategoryNameLength);
 }
 
 /// Gemini'ye gönderilecek sistem talimatını ve kullanıcı istemini oluşturur.
@@ -72,12 +80,14 @@ Güvenlik kuralı:
 
 Alan kuralları:
 - `type`: Yalnızca `"expense"` (gider) veya `"income"` (gelir).
-- `amount`: Toplam işlem tutarı, TL cinsinden pozitif sayı (ör. `320.50`). Kuruş dönüşümü yapma.
-- `merchant`: İş yeri, mağaza veya kaynak adı; metinde yoksa `null`.
+- `amount`: Toplam işlem tutarı, TL cinsinden pozitif sayı (ör. `320.50`). Kuruş dönüşümü yapma. Fişlerde her zaman KDV dahil, indirimler düşülmüş net `ÖDENECEK TUTAR` değerini kullan (`ARA TOPLAM` değil).
+- `merchant`: İş yeri, mağaza veya kaynak adı; metinde yoksa `null`. Marka adını asla atlama (ör. `A101 YENI MAGAZACILIK A.Ş.` veya `fatura.a101.com.tr` geçiyorsa `A101 Yeni Mağazacılık A.Ş.` yaz, yalnızca `YENI MAGAZACILIK` yazma; benzer şekilde `BİM`, `Migros`, `Şok`, `CarrefourSA` marka adlarını koru).
 - `date`: `YYYY-MM-DD` biçiminde işlem tarihi. Metinde tarih yoksa verilen bugünün tarihini kullan. "dün", "önceki gün" gibi ifadeleri bugünün tarihine göre hesapla.
 - `category`: `type` değerine uygun kategori listesinden birebir bir kategori adı seç (`expense` için gider listesinden, `income` için gelir listesinden). Uygun kategori yoksa `"Diğer"` seç.
-- `items`: Fiş veya ayrıntılı ürün listesi varsa her kalem için `{ "name", "quantity", "price" }` nesneleri dön; yoksa boş dizi `[]`.
-  - ÖNEMLİ: `items[].price` alanı birim fiyat değil, **satır toplamı** (miktar × birim fiyat, TL) olmalıdır.
+- `items`: **Sohbet, ses veya fiş fark etmeksizin** metinde ürün/hizmet kalemi geçiyorsa (ör. `"2 adet süt 70 tl 3 adet ekmek 45 tl"`), her ürün için `{ "name", "quantity", "price", "discount" }` nesnesi ekleyerek `items` dizisini **MUTLAKA** doldur ve `amount` değerini bu kalemlerin toplamı olarak hesapla. Yalnızca ürün adı geçmeyen tekil/genel harcamalarda (ör. `"Taksiye 150 TL"`) boş dizi `[]` dön.
+  - ÖNEMLİ: `items[].price` alanı birim fiyat değil, **KDV dahil net satır toplamı** (miktar × birim fiyat, TL) olmalıdır.
+  - Fişte bir ürüne ait indirim satırı varsa (ör. `TORKU SÜT 69.50` ve `Ürün İndirimleri: TORKU SÜT -26.00`), negatif fiyatlı ayrı bir indirim kalemi ekleme; bunun yerine ilgili ürünün `price` değerine indirim düşülmüş net tutarı (`43.50`), `discount` alanına ise uygulanan indirim tutarını pozitif sayı olarak (`26.00`) yaz. İndirim yoksa `discount` alanını `null` bırak.
+  - `ARA TOPLAM`, `TOPKDV`, `KDV`, `MAL/HİZMET TOPLAM`, `ÖDENECEK TUTAR` gibi özet/vergi satırlarını ürün kalemi olarak ekleme.
 
 Yalnızca JSON döndür; açıklama veya ek metin ekleme.
 ''';
