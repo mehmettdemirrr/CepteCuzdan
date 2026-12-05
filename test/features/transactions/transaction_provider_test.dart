@@ -33,6 +33,21 @@ void main() {
         ..addListener(() => notified++);
     });
 
+    test(
+      'addedExternally revision\'ı artırır ve her ay için bir kez kontrol eder',
+      () async {
+        final before = p.revision;
+        await p.addedExternally([
+          DateTime(2026, 11, 10),
+          DateTime(2026, 11, 20),
+          DateTime(2026, 12, 1),
+        ]);
+        expect(p.revision, before + 1);
+        expect(notified, 1);
+        expect(changed.map(monthKey), ['2026-11', '2026-12']);
+      },
+    );
+
     test('add kaydı repository\'ye yazar, dinleyicileri bilgilendirir ve revision artar', () async {
       final id = await p.add(
         _tx(DateTime(2026, 11, 8)),

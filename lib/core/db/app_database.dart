@@ -5,14 +5,15 @@ import 'package:sqflite/sqflite.dart';
 import '../models/default_categories.dart';
 
 /// Uygulamanın tek SQLite veritabanı. Şema raporun "Veritabanı Tasarımı"
-/// bölümündeki beş tablodur; tutarlar kuruş cinsinden INTEGER.
+/// bölümündeki beş tablo ve düzenli işlemler (`recurring_rules`) tablosudur; tutarlar kuruş cinsinden INTEGER.
 class AppDatabase {
   AppDatabase._();
 
   static const fileName = 'ceptecuzdan.db';
 
   /// 1: ilk şema. 2: bütçe tekilliği için `idx_budgets_month_category`.
-  static const version = 2;
+  /// 3: düzenli işlemler (`recurring_rules`).
+  static const version = 3;
 
   /// [factory] verilmezse sqflite'ın platform fabrikası kullanılır. Testler
   /// `databaseFactoryFfi` ve `inMemoryDatabasePath` geçer.
@@ -45,13 +46,15 @@ class AppDatabase {
       await txn.delete('receipt_items');
       await txn.delete('transactions');
       await txn.delete('budgets');
+      // Kurallar kategorilere bağlı: kategorilerden önce silinir.
+      await txn.delete('recurring_rules');
       await txn.delete('categories', where: 'is_default = 0');
     });
   }
 
   static Future<void> _create(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [..._schemaV1, ..._migrationV2]) {
+    for (final sql in [..._schemaV1, ..._migrationV2, ..._migrationV3]) {
       batch.execute(sql);
     }
     for (final c in defaultCategories) {
@@ -72,6 +75,11 @@ class AppDatabase {
         await db.execute(sql);
       }
     }
+    if (oldVersion < 3) {
+      for (final sql in _migrationV3) {
+        await db.execute(sql);
+      }
+    }
   }
 
   /// Yalnızca geçiş testleri için: sürüm 1 şemasını kurar.
@@ -84,6 +92,22 @@ class AppDatabase {
       await db.insert('categories', c.toMap());
     }
   }
+
+  /// Düzenli işlem kuralları (aylık).
+  static const _migrationV3 = [
+    '''
+CREATE TABLE recurring_rules(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL CHECK(type IN ('expense','income')),
+  amount INTEGER NOT NULL CHECK(amount > 0),
+  category_id INTEGER NOT NULL REFERENCES categories(id),
+  day_of_month INTEGER NOT NULL CHECK(day_of_month BETWEEN 1 AND 31),
+  next_due TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+)''',
+  ];
 
   /// Genel bütçe (category_id NULL) dahil, ay başına tek limit.
   static const _migrationV2 = [

@@ -126,10 +126,47 @@ void main() {
       expect(idx, hasLength(1));
       expect(await upgraded.query('budgets'), hasLength(1));
       expect(await upgraded.getVersion(), AppDatabase.version);
+      expect(AppDatabase.version, 3);
+      final rules = await upgraded.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recurring_rules'",
+      );
+      expect(rules, hasLength(1));
       await upgraded.close();
       await dir.delete(recursive: true);
     },
   );
+
+  test("sürüm 2 veritabanı 3'e yükselir, mevcut işlemler yerinde", () async {
+    final dir = await Directory.systemTemp.createTemp('cepte_');
+    final path = '${dir.path}/v2.db';
+    final v2 = await databaseFactoryFfi.openDatabase(path);
+    await AppDatabase.createSchemaV1ForTest(v2);
+    await v2.execute(
+      'CREATE UNIQUE INDEX idx_budgets_month_category '
+      'ON budgets(month, IFNULL(category_id, 0))',
+    );
+    await v2.insert('transactions', {
+      'type': 'expense',
+      'amount': 12000,
+      'category_id': 1,
+      'date': '2026-11-20',
+      'source': 'manual',
+      'created_at': '2026-11-20T12:00:00.000',
+    });
+    await v2.setVersion(2);
+    await v2.close();
+
+    final upgraded = await AppDatabase.open(
+      factory: databaseFactoryFfi,
+      path: path,
+      singleInstance: false,
+    );
+    expect(await upgraded.getVersion(), 3);
+    expect(await upgraded.query('transactions'), hasLength(1));
+    expect(await upgraded.query('recurring_rules'), isEmpty);
+    await upgraded.close();
+    await dir.delete(recursive: true);
+  });
 
   test('varsayılan kategoriler tek kez eklenir', () async {
     final rows = await db.rawQuery(

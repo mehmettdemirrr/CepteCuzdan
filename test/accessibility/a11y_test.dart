@@ -6,7 +6,10 @@ import 'package:cepte_cuzdan/core/models/budget.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
 import 'package:cepte_cuzdan/core/ui/widgets/amount_text.dart';
+import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
 import 'package:cepte_cuzdan/features/dashboard/dashboard_screen.dart';
+import 'package:cepte_cuzdan/features/recurring/recurring_form_screen.dart';
+import 'package:cepte_cuzdan/features/recurring/recurring_screen.dart';
 import 'package:cepte_cuzdan/features/reports/report_screen.dart';
 import 'package:cepte_cuzdan/features/settings/budget_settings_screen.dart';
 import 'package:cepte_cuzdan/features/settings/settings_screen.dart';
@@ -55,6 +58,22 @@ Future<TestDeps> _fullData() async {
   return d;
 }
 
+Future<TestDeps> _withRule() async {
+  final d = await _fullData();
+  await d.recurring.add(
+    RecurringRule(
+      name: 'Kira',
+      type: TxType.expense,
+      amount: 750000,
+      categoryId: 3,
+      dayOfMonth: 1,
+      nextDue: DateTime(_today.year, _today.month + 1, 1),
+      createdAt: _now,
+    ),
+  );
+  return d;
+}
+
 /// Ekran adı → (ekran, veri, açıldıktan sonra yapılacak adım).
 final _screens =
     <
@@ -77,6 +96,12 @@ final _screens =
       'Bütçe limitleri': (const BudgetSettingsScreen(), _fullData, null),
       'Kategoriler': (
         const CategoryManagementScreen(),
+        () async => TestDeps(),
+        null,
+      ),
+      'Düzenli işlemler': (const RecurringScreen(), _withRule, null),
+      'Düzenli işlem formu': (
+        const RecurringFormScreen(),
         () async => TestDeps(),
         null,
       ),

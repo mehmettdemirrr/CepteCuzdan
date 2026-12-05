@@ -67,6 +67,7 @@ Tasarım: `docs/superpowers/specs/2026-11-28-modern-gorunum-design.md`. Tema `li
 ## 4. Mimari ve sözleşme
 
 - **Ekranlar veritabanına ya da repository'ye doğrudan yazmaz.** İşlem yazmanın tek yolu `TransactionProvider.add / update / delete`. Repository'ye doğrudan yazılırsa Ana Sayfa yenilenmez ve bütçe bildirimi gelmez.
+- **Düzenli işlemler** tek istisnadır: `RecurringProvider.runDue` vadesi gelenleri `RecurringRuleRepository.generateDue` ile **tek veritabanı işleminde** ekler (çift kayıt olmasın diye), ardından `TransactionProvider.addedExternally` ile Ana Sayfa/Raporlar'ı ve bütçe kontrolünü tetikler. Başka bir yerden toplu işlem eklenecekse aynı yol izlenir.
 - Veri dışarıdan değiştiyse (bütçe kaydı, sıfırlama, kategori silme) `TransactionProvider.markChanged()` çağrılır. Veri gösteren ekranlar `revision` değişince yeniden yükler.
 - **Veri sıfırlamayı** anlamak için `revision` değil `DataResetter.resets` dinlenir; `revision` her kayıtta değişir.
 - Gemini, ML Kit, ses tanıma ve bildirim servisleri **bir arabirimin arkasında** durur. Testlerde sahteleri kullanılır; testlerde gerçek API çağrılmaz.

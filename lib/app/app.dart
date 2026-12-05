@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/ui/app_theme.dart';
 import '../features/assistant/ui/assistant_screen.dart';
 import '../features/dashboard/dashboard_screen.dart';
+import '../features/recurring/recurring_runner.dart';
 import '../features/reports/report_screen.dart';
 import '../features/settings/settings_provider.dart';
 import '../features/transactions/transactions_screen.dart';
@@ -28,13 +29,16 @@ class CepteCuzdanApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: const AppShell(
-        pages: [
-          DashboardScreen(),
-          AssistantScreen(),
-          TransactionsScreen(),
-          ReportScreen(),
-        ],
+      // Açılışta ve öne gelişte vadesi gelen düzenli işlemleri kaydeder.
+      home: const RecurringRunner(
+        child: AppShell(
+          pages: [
+            DashboardScreen(),
+            AssistantScreen(),
+            TransactionsScreen(),
+            ReportScreen(),
+          ],
+        ),
       ),
     );
   }

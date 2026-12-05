@@ -1,5 +1,6 @@
 import 'package:cepte_cuzdan/app/providers.dart';
 import 'package:cepte_cuzdan/core/repositories/budget_repository.dart';
+import 'package:cepte_cuzdan/core/repositories/recurring_rule_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/transaction_repository.dart';
 import 'package:cepte_cuzdan/core/ui/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -22,7 +23,15 @@ class TestDeps {
     this.resetData,
     this.txsOverride,
     this.budgetsOverride,
+    this.recurringOverride,
+    this.now,
   });
+
+  /// Verilirse düzenli işlem repository'si yerine kullanılır.
+  final RecurringRuleRepository? recurringOverride;
+
+  /// Verilirse "bugün" bu olur (düzenli işlem vadeleri için).
+  final DateTime Function()? now;
 
   /// Verilirse veri sıfırlama bunu çağırır (hata senaryoları için).
   final Future<void> Function()? resetData;
@@ -43,6 +52,7 @@ class TestDeps {
   FakeCategoryRepository get categories => repos.categories;
   FakeBudgetRepository get budgets => repos.budgets;
   FakeChatMessageRepository get chats => repos.chats;
+  FakeRecurringRuleRepository get recurring => repos.recurring;
 
   Future<AppDeps> build() async {
     SharedPreferences.setMockInitialValues(initialPrefs);
@@ -51,9 +61,11 @@ class TestDeps {
       categories: categories,
       budgets: budgetsOverride ?? budgets,
       chats: chats,
+      recurring: recurringOverride ?? recurring,
       notifier: notifier,
       prefs: await SharedPreferences.getInstance(),
       resetData: resetData ?? repos.reset,
+      now: now,
     );
   }
 }

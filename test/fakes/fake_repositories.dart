@@ -9,11 +9,14 @@ import 'package:cepte_cuzdan/core/models/chat_message.dart';
 import 'package:cepte_cuzdan/core/models/default_categories.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/period_summary.dart';
+import 'package:cepte_cuzdan/core/format/recurrence.dart';
 import 'package:cepte_cuzdan/core/models/receipt_item.dart';
+import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
 import 'package:cepte_cuzdan/core/repositories/budget_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/category_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/chat_message_repository.dart';
+import 'package:cepte_cuzdan/core/repositories/recurring_rule_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/transaction_repository.dart';
 
 /// Dört fake repository'yi ortak bir bellek deposu üzerinde kurar.
@@ -37,6 +40,8 @@ class FakeRepos {
   late final FakeChatMessageRepository chats = FakeChatMessageRepository._(
     _store,
   );
+  late final FakeRecurringRuleRepository recurring =
+      FakeRecurringRuleRepository._(_store);
 
   /// `AppDatabase.resetAll` ile aynı: varsayılan kategoriler dışında her şeyi
   /// siler.
@@ -45,6 +50,7 @@ class FakeRepos {
     _store.items.clear();
     _store.transactions.clear();
     _store.budgets.clear();
+    _store.rules.clear();
     _store.categories.removeWhere((c) => !c.isDefault);
   }
 }
@@ -58,6 +64,7 @@ class _Store {
   final items = <ReceiptItem>[];
   final budgets = <Budget>[];
   final chats = <ChatMessage>[];
+  final rules = <RecurringRule>[];
 }
 
 class FakeTransactionRepository implements TransactionRepository {
@@ -236,6 +243,11 @@ class FakeCategoryRepository implements CategoryRepository {
         );
       }
     }
+    for (var i = 0; i < _s.rules.length; i++) {
+      if (_s.rules[i].categoryId == id) {
+        _s.rules[i] = _s.rules[i].copyWith(categoryId: fallback.id);
+      }
+    }
     _s.budgets.removeWhere((b) => b.categoryId == id);
     _s.categories.removeWhere((x) => x.id == id);
   }
@@ -298,4 +310,66 @@ class FakeChatMessageRepository implements ChatMessageRepository {
 
   @override
   Future<void> clear() async => _s.chats.clear();
+}
+
+class FakeRecurringRuleRepository implements RecurringRuleRepository {
+  FakeRecurringRuleRepository._(this._s);
+  final _Store _s;
+
+  @override
+  Future<List<RecurringRule>> all() async {
+    final list = [..._s.rules];
+    list.sort((a, b) {
+      final d = a.dayOfMonth.compareTo(b.dayOfMonth);
+      return d != 0 ? d : a.name.compareTo(b.name);
+    });
+    return list;
+  }
+
+  @override
+  Future<int> add(RecurringRule r) async {
+    r.validate();
+    final id = _s.nextId();
+    _s.rules.add(r.copyWith(id: id));
+    return id;
+  }
+
+  @override
+  Future<void> update(RecurringRule r) async {
+    r.validate();
+    final i = _s.rules.indexWhere((x) => x.id == r.id);
+    if (i >= 0) _s.rules[i] = r;
+  }
+
+  @override
+  Future<void> delete(int id) async => _s.rules.removeWhere((x) => x.id == id);
+
+  @override
+  Future<List<TransactionRecord>> generateDue(DateTime today) async {
+    final added = <TransactionRecord>[];
+    final due = (await all()).where(
+      (r) =>
+          r.active &&
+          !r.nextDue.isAfter(DateTime(today.year, today.month, today.day)),
+    );
+    for (final rule in due) {
+      final d = dueDatesUpTo(
+        rule.nextDue,
+        rule.dayOfMonth,
+        today,
+        limit: maxRecurringCatchUp,
+      );
+      for (final date in d.dates) {
+        final tx = rule
+            .toTransaction(date, createdAt: DateTime.now())
+            .copyWith(id: _s.nextId());
+        _s.transactions.add(tx);
+        added.add(tx);
+      }
+      final i = _s.rules.indexWhere((x) => x.id == rule.id);
+      _s.rules[i] = rule.copyWith(nextDue: d.next);
+    }
+    added.sort((a, b) => a.date.compareTo(b.date));
+    return added;
+  }
 }
