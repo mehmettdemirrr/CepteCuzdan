@@ -4,7 +4,10 @@ import 'package:cepte_cuzdan/core/format/dates.dart';
 import 'package:cepte_cuzdan/core/models/budget.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
+import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
 import 'package:cepte_cuzdan/features/dashboard/dashboard_screen.dart';
+import 'package:cepte_cuzdan/features/recurring/recurring_form_screen.dart';
+import 'package:cepte_cuzdan/features/recurring/recurring_screen.dart';
 import 'package:cepte_cuzdan/features/reports/report_screen.dart';
 import 'package:cepte_cuzdan/features/settings/budget_settings_screen.dart';
 import 'package:cepte_cuzdan/features/settings/settings_screen.dart';
@@ -115,6 +118,44 @@ void main() {
     expect(find.text('Migros Ataşehir Şubesi'), findsOneWidget);
     _expectInSafeArea(t, find.byType(ListTile), s);
     expect(find.text('İşlem ekle'), findsOneWidget);
+  });
+
+  testScreens('Düzenli işlemler listesi taşmaz', (t, s) async {
+    final d = TestDeps();
+    for (final (name, day, amount) in [
+      ('Kira', 1, 750000),
+      ('Çocukların okul servisi ve kırtasiye', 15, 1234567),
+      ('Maaş', 31, 3200000),
+    ]) {
+      await d.recurring.add(
+        RecurringRule(
+          name: name,
+          type: name == 'Maaş' ? TxType.income : TxType.expense,
+          amount: amount,
+          categoryId: name == 'Maaş' ? 8 : 3,
+          dayOfMonth: day,
+          nextDue: DateTime(2027, 1, day > 28 ? 28 : day),
+          active: name != 'Kira',
+          createdAt: DateTime(2026, 11, 1),
+        ),
+      );
+    }
+    await pumpApp(t, const RecurringScreen(), deps: d, screen: s);
+    await t.pumpAndSettle();
+    _expectNoError(t);
+    _expectInSafeArea(t, find.text('Kira'), s);
+  });
+
+  testScreens('Düzenli işlem formu taşmaz ve Kaydet erişilebilir', (
+    t,
+    s,
+  ) async {
+    await pumpApp(t, const RecurringFormScreen(), deps: TestDeps(), screen: s);
+    await t.pumpAndSettle();
+    _expectNoError(t);
+    _expectInSafeArea(t, find.byKey(const Key('recurring-amount')), s);
+    await _scrollTo(t, find.text('Kaydet'));
+    expect(find.text('Kaydet').hitTestable(), findsOneWidget);
   });
 
   testScreens('İşlem formu taşmaz ve Kaydet erişilebilir', (t, s) async {

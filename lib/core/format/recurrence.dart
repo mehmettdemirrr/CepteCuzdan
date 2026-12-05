@@ -50,3 +50,12 @@ DateTime rescheduleDue(DateTime currentNext, int newDay, DateTime today) {
     next: d,
   );
 }
+
+/// "Her ayın 1'i", "Her ayın 2'si", "Her ayın 10'u" …
+String dayOfMonthLabel(int day) {
+  final last = day % 10;
+  final suffix = last == 0
+      ? const {10: 'u', 20: 'si', 30: 'u'}[day]!
+      : const ['', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'][last];
+  return "Her ayın $day'$suffix";
+}

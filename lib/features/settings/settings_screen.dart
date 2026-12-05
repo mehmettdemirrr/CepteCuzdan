@@ -5,6 +5,7 @@ import '../../core/ui/widgets/app_card.dart';
 import '../../core/ui/responsive.dart';
 
 import '../../core/format/money.dart';
+import '../recurring/recurring_screen.dart';
 import '../transactions/category_management_screen.dart';
 import '../transactions/category_provider.dart';
 import '../transactions/transaction_provider.dart';
@@ -160,6 +161,19 @@ class SettingsScreen extends StatelessWidget {
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const BudgetSettingsScreen(),
+                        ),
+                      ),
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.event_repeat),
+                      title: const Text('Düzenli işlemler'),
+                      subtitle: const Text(
+                        'Her ay tekrarlanan gelir ve giderler',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RecurringScreen(),
                         ),
                       ),
                     ),

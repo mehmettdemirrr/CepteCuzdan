@@ -31,4 +31,22 @@ void main() {
       DateTime(2027, 1, 3),
     );
   });
+
+  test('dayOfMonthLabel Türkçe ek', () {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 31].map(dayOfMonthLabel), [
+      "Her ayın 1'i",
+      "Her ayın 2'si",
+      "Her ayın 3'ü",
+      "Her ayın 4'ü",
+      "Her ayın 5'i",
+      "Her ayın 6'sı",
+      "Her ayın 7'si",
+      "Her ayın 8'i",
+      "Her ayın 9'u",
+      "Her ayın 10'u",
+      "Her ayın 20'si",
+      "Her ayın 30'u",
+      "Her ayın 31'i",
+    ]);
+  });
 }
