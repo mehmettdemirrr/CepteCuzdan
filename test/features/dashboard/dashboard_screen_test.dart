@@ -40,6 +40,20 @@ void main() {
     expect(find.byType(BudgetSettingsScreen), findsOneWidget);
   });
 
+  testWidgets("Bütçe belirle ile kaydedince Özet'e dönülür", (t) async {
+    final d = TestDeps();
+    await pumpApp(t, const DashboardScreen(), deps: d);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Bütçe belirle'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+    await t.tap(find.text('Kaydet'));
+    await t.pumpAndSettle();
+    expect(find.byType(BudgetSettingsScreen), findsNothing);
+    expect(find.byType(DashboardScreen), findsOneWidget);
+    expect(find.text('Bütçe tanımlanmadı'), findsNothing);
+  });
+
   testWidgets('boş veride çökmez ve boş durumları gösterir', (t) async {
     await pumpApp(t, const DashboardScreen(), deps: TestDeps());
     await t.pumpAndSettle();
