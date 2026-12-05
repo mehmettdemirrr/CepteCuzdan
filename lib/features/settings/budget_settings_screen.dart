@@ -142,7 +142,10 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
     if (!mounted) return;
     setState(() => _saving = false);
     _saved = _snapshot();
+    // Bildirim ortak ScaffoldMessenger'da: dönülen ekranda görünür.
     messenger.showSnackBar(const SnackBar(content: Text('Bütçe kaydedildi')));
+    // Açıldığı ekrana (Ayarlar ya da Özet) döner.
+    await Navigator.of(context).maybePop(true);
   }
 
   String? _validate(String? v) {

@@ -11,6 +11,7 @@ import 'package:cepte_cuzdan/core/repositories/budget_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/transaction_repository.dart';
 import 'package:cepte_cuzdan/features/reports/report_screen.dart';
 import 'package:cepte_cuzdan/features/settings/budget_settings_screen.dart';
+import 'package:cepte_cuzdan/features/settings/settings_screen.dart';
 import 'package:cepte_cuzdan/features/transactions/transaction_form_screen.dart';
 import 'package:cepte_cuzdan/features/transactions/transactions_screen.dart';
 import 'package:flutter/material.dart';
@@ -212,6 +213,23 @@ void main() {
     expect(t.takeException(), isNull);
     expect(find.text('Bütçe kaydedilemedi'), findsOneWidget);
     expect(find.text('Bütçe kaydedildi'), findsNothing);
+  });
+
+  testWidgets('bütçe kaydı başarısızsa ekranda kalınır', (t) async {
+    await pumpApp(
+      t,
+      const SettingsScreen(),
+      deps: TestDeps(budgetsOverride: _FailingBudgets()),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('Bütçe limitleri'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+    await t.tap(find.text('Kaydet'));
+    await t.pumpAndSettle();
+    expect(find.byType(BudgetSettingsScreen), findsOneWidget);
+    expect(find.text('5000'), findsOneWidget);
+    expect(find.text('Bütçe kaydedilemedi'), findsOneWidget);
   });
 
   group('İşlemler listesi', () {
