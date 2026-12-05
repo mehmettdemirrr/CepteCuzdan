@@ -50,7 +50,8 @@ Schema buildExpenseDraftSchema() {
       ),
       'items': Schema.array(
         nullable: false,
-        description: 'Fiş, sohbet veya sesli komuttaki ürün/hizmet kalemleri. Metinde ürün adları varsa mutlaka doldur; yoksa boş dizi [] dön.',
+        description:
+            'Fiş, sohbet veya sesli komuttaki ürün/hizmet kalemleri. Metinde ürün adları varsa mutlaka doldur; yoksa boş dizi [] dön.',
         items: Schema.object(
           properties: {
             'name': Schema.string(description: 'Ürün veya hizmet adı.'),
@@ -63,7 +64,8 @@ Schema buildExpenseDraftSchema() {
             ),
             'discount': Schema.number(
               nullable: true,
-              description: 'Bu kaleme uygulanan indirim tutarı (TL cinsinden pozitif sayı; indirim yoksa null).',
+              description:
+                  'Bu kaleme uygulanan indirim tutarı (TL cinsinden pozitif sayı; indirim yoksa null).',
             ),
           },
           optionalProperties: const ['quantity', 'discount'],

@@ -223,22 +223,26 @@ void main() {
       },
     );
 
-    test('sistem talimatı indirim düşülmüş net kalem fiyatı ve ÖDENECEK TUTAR kuralını içerir', () async {
-      final client = _FakeGeminiClient(
-        response: '{"type":"expense","amount":335.75,"merchant":"A101","date":"2026-11-30","category":"Market","items":[]}',
-      );
-      final service = ExpenseDraftService(client);
+    test(
+      'sistem talimatı indirim düşülmüş net kalem fiyatı ve ÖDENECEK TUTAR kuralını içerir',
+      () async {
+        final client = _FakeGeminiClient(
+          response:
+              '{"type":"expense","amount":335.75,"merchant":"A101","date":"2026-11-30","category":"Market","items":[]}',
+        );
+        final service = ExpenseDraftService(client);
 
-      await service.extractDraft(
-        rawText: 'A101 ÖDENECEK TUTAR 335.75',
-        today: today,
-        categoriesByType: categories,
-        source: TxSource.receipt,
-      );
+        await service.extractDraft(
+          rawText: 'A101 ÖDENECEK TUTAR 335.75',
+          today: today,
+          categoriesByType: categories,
+          source: TxSource.receipt,
+        );
 
-      expect(client.lastSystemInstruction, contains('ÖDENECEK TUTAR'));
-      expect(client.lastSystemInstruction, contains('indirim'));
-    });
+        expect(client.lastSystemInstruction, contains('ÖDENECEK TUTAR'));
+        expect(client.lastSystemInstruction, contains('indirim'));
+      },
+    );
   });
 }
 

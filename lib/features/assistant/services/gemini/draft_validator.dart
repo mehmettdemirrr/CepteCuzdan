@@ -124,7 +124,10 @@ ExpenseDraftResult validateDraftMap({
   }
 
   final merchant = _normalizeMerchant(
-    _parseOptionalString(map['merchant'], maxLength: maxParsedMerchantLength),
+    _parseOptionalString(
+      map['merchant'],
+      maxLength: maxParsedMerchantLength,
+    ),
   );
   final normalizedToday = DateTime(today.year, today.month, today.day);
   final (date, usedDefaultDate) = _parseDate(map['date'], normalizedToday);

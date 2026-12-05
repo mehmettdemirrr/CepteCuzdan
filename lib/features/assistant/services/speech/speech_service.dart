@@ -148,7 +148,8 @@ class DeviceSpeechService implements SpeechService {
       _onError?.call(
         const SpeechError(
           code: SpeechErrorCode.emptyResult,
-          userMessage: 'Ses algılanamadı. Tekrar deneyebilir veya yazarak devam edebilirsiniz.',
+          userMessage:
+              'Ses algılanamadı. Tekrar deneyebilir veya yazarak devam edebilirsiniz.',
         ),
       );
     }
@@ -163,7 +164,8 @@ class DeviceSpeechService implements SpeechService {
     _onError?.call(
       const SpeechError(
         code: SpeechErrorCode.timeout,
-        userMessage: 'Konuşma algılanamadı veya zaman aşımına uğradı. Tekrar deneyin veya yazın.',
+        userMessage:
+            'Konuşma algılanamadı veya zaman aşımına uğradı. Tekrar deneyin veya yazın.',
       ),
     );
   }
@@ -283,13 +285,15 @@ class DeviceSpeechService implements SpeechService {
     if (perm.isPermanentlyDenied) {
       return const SpeechError(
         code: SpeechErrorCode.permissionPermanentlyDenied,
-        userMessage: 'Mikrofon izni kalıcı olarak reddedildi. Ayarlardan izin verebilir, yazarak veya manuel devam edebilirsiniz.',
+        userMessage:
+            'Mikrofon izni kalıcı olarak reddedildi. Ayarlardan izin verebilir, yazarak veya manuel devam edebilirsiniz.',
       );
     }
     if (!perm.isGranted) {
       return const SpeechError(
         code: SpeechErrorCode.permissionDenied,
-        userMessage: 'Sesli komut için mikrofon izni gerekiyor. Yazarak veya manuel devam edebilirsiniz.',
+        userMessage:
+            'Sesli komut için mikrofon izni gerekiyor. Yazarak veya manuel devam edebilirsiniz.',
       );
     }
 
@@ -340,7 +344,8 @@ class DeviceSpeechService implements SpeechService {
     if (!_initialized) {
       return const SpeechError(
         code: SpeechErrorCode.serviceUnavailable,
-        userMessage: 'Bu cihazda konuşma tanıma servisi kullanılamıyor. Yazarak veya manuel devam edebilirsiniz.',
+        userMessage:
+            'Bu cihazda konuşma tanıma servisi kullanılamıyor. Yazarak veya manuel devam edebilirsiniz.',
       );
     }
 
@@ -358,7 +363,8 @@ class DeviceSpeechService implements SpeechService {
     if (_turkishLocaleId == null) {
       return const SpeechError(
         code: SpeechErrorCode.localeUnsupported,
-        userMessage: 'Cihazda Türkçe (tr_TR) ses tanıma desteği bulunamadı. Yazarak veya manuel devam edebilirsiniz.',
+        userMessage:
+            'Cihazda Türkçe (tr_TR) ses tanıma desteği bulunamadı. Yazarak veya manuel devam edebilirsiniz.',
       );
     }
 
@@ -374,7 +380,8 @@ class DeviceSpeechService implements SpeechService {
       debugPrint('DeviceSpeechService: Dinleme hatası (${e.runtimeType})');
       return const SpeechError(
         code: SpeechErrorCode.recognitionFailed,
-        userMessage: 'Sesli komut başlatılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin veya yazın.',
+        userMessage:
+            'Sesli komut başlatılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin veya yazın.',
       );
     }
   }
@@ -417,7 +424,8 @@ class DeviceSpeechService implements SpeechService {
       _onError?.call(
         const SpeechError(
           code: SpeechErrorCode.timeout,
-          userMessage: 'Konuşma algılanamadı veya zaman aşımına uğradı. Tekrar deneyin veya yazın.',
+          userMessage:
+              'Konuşma algılanamadı veya zaman aşımına uğradı. Tekrar deneyin veya yazın.',
         ),
       );
       return;
@@ -426,7 +434,8 @@ class DeviceSpeechService implements SpeechService {
       _onError?.call(
         const SpeechError(
           code: SpeechErrorCode.recognitionFailed,
-          userMessage: 'Ses tanıma için internet bağlantısı gerekiyor. Bağlantınızı kontrol edin veya manuel ekleyin.',
+          userMessage:
+              'Ses tanıma için internet bağlantısı gerekiyor. Bağlantınızı kontrol edin veya manuel ekleyin.',
         ),
       );
       return;
@@ -434,7 +443,8 @@ class DeviceSpeechService implements SpeechService {
     _onError?.call(
       const SpeechError(
         code: SpeechErrorCode.recognitionFailed,
-        userMessage: 'Ses tanıma tamamlanamadı. Tekrar deneyebilir veya yazarak devam edebilirsiniz.',
+        userMessage:
+            'Ses tanıma tamamlanamadı. Tekrar deneyebilir veya yazarak devam edebilirsiniz.',
       ),
     );
   }
