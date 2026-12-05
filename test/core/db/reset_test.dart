@@ -1,6 +1,8 @@
 import 'package:cepte_cuzdan/core/db/app_database.dart';
 import 'package:cepte_cuzdan/core/db/sqlite_budget_repository.dart';
 import 'package:cepte_cuzdan/core/db/sqlite_category_repository.dart';
+import 'package:cepte_cuzdan/core/db/sqlite_recurring_rule_repository.dart';
+import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
 import 'package:cepte_cuzdan/core/db/sqlite_chat_message_repository.dart';
 import 'package:cepte_cuzdan/core/db/sqlite_transaction_repository.dart';
 import 'package:cepte_cuzdan/core/models/budget.dart';
@@ -51,6 +53,18 @@ void main() {
       ),
     );
 
+    // Kullanıcı kategorisine bağlı düzenli kural da silinmeli (kategoriden önce).
+    await SqliteRecurringRuleRepository(db).add(
+      RecurringRule(
+        name: 'Kahve aboneliği',
+        type: TxType.expense,
+        amount: 30000,
+        categoryId: kahve,
+        dayOfMonth: 1,
+        nextDue: DateTime(2026, 12, 1),
+        createdAt: DateTime(2026, 11, 25),
+      ),
+    );
     await AppDatabase.resetAll(db);
 
     for (final table in [
@@ -58,6 +72,7 @@ void main() {
       'receipt_items',
       'budgets',
       'chat_messages',
+      'recurring_rules',
     ]) {
       final rows = await db.rawQuery('SELECT COUNT(*) AS n FROM $table');
       expect(rows.single['n'], 0, reason: table);

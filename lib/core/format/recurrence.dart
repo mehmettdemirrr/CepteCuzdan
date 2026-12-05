@@ -29,3 +29,24 @@ DateTime rescheduleDue(DateTime currentNext, int newDay, DateTime today) {
       ? nextDueAfter(sameMonth, newDay)
       : sameMonth;
 }
+
+/// [nextDue]'dan başlayıp [today]'e (gün olarak) kadar gelen vadeler; en
+/// fazla son [limit] tanesi. [next], bugünden sonraki ilk vadedir.
+({List<DateTime> dates, DateTime next}) dueDatesUpTo(
+  DateTime nextDue,
+  int dayOfMonth,
+  DateTime today, {
+  int limit = 24,
+}) {
+  final end = _day(today);
+  final dates = <DateTime>[];
+  var d = _day(nextDue);
+  while (!d.isAfter(end)) {
+    dates.add(d);
+    d = nextDueAfter(d, dayOfMonth);
+  }
+  return (
+    dates: dates.length > limit ? dates.sublist(dates.length - limit) : dates,
+    next: d,
+  );
+}

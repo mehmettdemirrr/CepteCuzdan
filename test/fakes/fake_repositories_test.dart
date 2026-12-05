@@ -9,6 +9,7 @@ void main() {
       categories: f.categories,
       budgets: f.budgets,
       chats: f.chats,
+      recurring: f.recurring,
       close: () async {},
     );
   });

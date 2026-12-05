@@ -7,10 +7,12 @@ import 'package:cepte_cuzdan/core/models/category.dart';
 import 'package:cepte_cuzdan/core/models/chat_message.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/receipt_item.dart';
+import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
 import 'package:cepte_cuzdan/core/repositories/budget_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/category_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/chat_message_repository.dart';
+import 'package:cepte_cuzdan/core/repositories/recurring_rule_repository.dart';
 import 'package:cepte_cuzdan/core/repositories/transaction_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +22,7 @@ class RepoSet {
     required this.categories,
     required this.budgets,
     required this.chats,
+    required this.recurring,
     required this.close,
   });
 
@@ -27,6 +30,7 @@ class RepoSet {
   final CategoryRepository categories;
   final BudgetRepository budgets;
   final ChatMessageRepository chats;
+  final RecurringRuleRepository recurring;
   final Future<void> Function() close;
 }
 
@@ -265,6 +269,43 @@ void runRepositoryContract(String label, Future<RepoSet> Function() open) {
         );
         await r.categories.delete(kahve);
         expect(await r.budgets.forMonth('2026-11'), isEmpty);
+      });
+
+      Future<(int, int)> ruleOnDeletedCategory() async {
+        final kahve = await r.categories.add(
+          const Category(
+            name: 'Kahve',
+            type: TxType.expense,
+            color: 0,
+            icon: 'category',
+          ),
+        );
+        final id = await r.recurring.add(
+          RecurringRule(
+            name: 'Kahve aboneliği',
+            type: TxType.expense,
+            amount: 30000,
+            categoryId: kahve,
+            dayOfMonth: 1,
+            nextDue: DateTime(2026, 12, 1),
+            createdAt: DateTime(2026, 11, 25),
+          ),
+        );
+        await r.categories.delete(kahve);
+        return (id, await catId('Diğer'));
+      }
+
+      test("silinen kategorinin düzenli kuralları Diğer'e taşınır", () async {
+        final (id, diger) = await ruleOnDeletedCategory();
+        final rule = (await r.recurring.all()).single;
+        expect(rule.id, id);
+        expect(rule.categoryId, diger);
+      });
+
+      test("taşınan kuralın işlemi Diğer'de", () async {
+        final (_, diger) = await ruleOnDeletedCategory();
+        final added = await r.recurring.generateDue(DateTime(2026, 12, 5));
+        expect(added.single.categoryId, diger);
       });
     });
 
@@ -583,6 +624,151 @@ void runRepositoryContract(String label, Future<RepoSet> Function() open) {
         );
         await r.chats.clear();
         expect(await r.chats.all(), isEmpty);
+      });
+    });
+
+    group('düzenli işlemler', () {
+      Future<RecurringRule> rule({
+        required int day,
+        required DateTime nextDue,
+        bool active = true,
+        int amount = 750000,
+        TxType type = TxType.expense,
+        String name = 'Kira',
+      }) async => RecurringRule(
+        name: name,
+        type: type,
+        amount: amount,
+        categoryId: await catId(
+          type == TxType.expense ? 'Faturalar' : 'Maaş',
+          type,
+        ),
+        dayOfMonth: day,
+        nextDue: nextDue,
+        active: active,
+        createdAt: DateTime(2026, 11, 25, 12),
+      );
+
+      test('ekle, listele, güncelle, sil', () async {
+        final id = await r.recurring.add(
+          await rule(day: 10, nextDue: DateTime(2026, 12, 10)),
+        );
+        await r.recurring.add(
+          await rule(day: 1, nextDue: DateTime(2027, 1, 1), name: 'Aidat'),
+        );
+        var all = await r.recurring.all();
+        expect(all.map((x) => x.name), ['Aidat', 'Kira']); // güne göre
+        final kira = all.firstWhere((x) => x.id == id);
+        expect(kira.amount, 750000);
+        expect(kira.nextDue, DateTime(2026, 12, 10));
+        expect(kira.active, isTrue);
+
+        await r.recurring.update(kira.copyWith(amount: 800000, active: false));
+        all = await r.recurring.all();
+        final updated = all.firstWhere((x) => x.id == id);
+        expect(updated.amount, 800000);
+        expect(updated.active, isFalse);
+
+        await r.recurring.delete(id);
+        expect((await r.recurring.all()).map((x) => x.name), ['Aidat']);
+      });
+
+      test('geçersiz kural reddedilir', () async {
+        final ok = await rule(day: 10, nextDue: DateTime(2026, 12, 10));
+        for (final bad in [
+          ok.copyWith(amount: 0),
+          ok.copyWith(dayOfMonth: 0),
+          ok.copyWith(dayOfMonth: 32),
+          ok.copyWith(name: '  '),
+        ]) {
+          expect(() => r.recurring.add(bad), throwsArgumentError);
+        }
+      });
+
+      test('kaçan üç ay üç işlem olur', () async {
+        final id = await r.recurring.add(
+          await rule(day: 10, nextDue: DateTime(2026, 9, 10)),
+        );
+        final added = await r.recurring.generateDue(DateTime(2026, 12, 5));
+        expect(added.map((t) => t.date), [
+          DateTime(2026, 9, 10),
+          DateTime(2026, 10, 10),
+          DateTime(2026, 11, 10),
+        ]);
+        for (final t in added) {
+          expect(t.id, isNotNull);
+          expect(t.merchant, 'Kira');
+          expect(t.note, 'Düzenli');
+          expect(t.source, TxSource.manual);
+          expect(t.amount, 750000);
+          expect(t.type, TxType.expense);
+        }
+        final after = (await r.recurring.all()).firstWhere((x) => x.id == id);
+        expect(after.nextDue, DateTime(2026, 12, 10));
+        expect(await r.txs.query(), hasLength(3));
+      });
+
+      test('ikinci çağrı eklemez', () async {
+        await r.recurring.add(
+          await rule(day: 10, nextDue: DateTime(2026, 9, 10)),
+        );
+        await r.recurring.generateDue(DateTime(2026, 12, 5));
+        expect(await r.recurring.generateDue(DateTime(2026, 12, 5)), isEmpty);
+        expect(await r.txs.query(), hasLength(3));
+      });
+
+      test('vadesi bugün olan saatli today ile üretilir', () async {
+        await r.recurring.add(await rule(day: 1, nextDue: DateTime(2026, 12)));
+        final added = await r.recurring.generateDue(
+          DateTime(2026, 12, 1, 23, 59),
+        );
+        expect(added.single.date, DateTime(2026, 12, 1));
+      });
+
+      test('duraklatılmış kural üretmez', () async {
+        final id = await r.recurring.add(
+          await rule(day: 10, nextDue: DateTime(2026, 9, 10), active: false),
+        );
+        expect(await r.recurring.generateDue(DateTime(2026, 12, 5)), isEmpty);
+        final after = (await r.recurring.all()).firstWhere((x) => x.id == id);
+        expect(after.nextDue, DateTime(2026, 9, 10));
+      });
+
+      test('24 ay sınırı', () async {
+        final id = await r.recurring.add(
+          await rule(day: 1, nextDue: DateTime(2024)),
+        );
+        final added = await r.recurring.generateDue(DateTime(2026, 12, 5));
+        expect(added, hasLength(24));
+        expect(added.first.date, DateTime(2025));
+        expect(added.last.date, DateTime(2026, 12));
+        final after = (await r.recurring.all()).firstWhere((x) => x.id == id);
+        expect(after.nextDue, DateTime(2027));
+      });
+
+      test("ayın 31'i kısa aylarda son gün", () async {
+        await r.recurring.add(
+          await rule(day: 31, nextDue: DateTime(2027, 1, 31)),
+        );
+        final added = await r.recurring.generateDue(DateTime(2027, 3, 31));
+        expect(added.map((t) => t.date), [
+          DateTime(2027, 1, 31),
+          DateTime(2027, 2, 28),
+          DateTime(2027, 3, 31),
+        ]);
+      });
+
+      test('gelir kuralı gelir işlemi üretir', () async {
+        await r.recurring.add(
+          await rule(
+            day: 15,
+            nextDue: DateTime(2026, 11, 15),
+            type: TxType.income,
+            name: 'Maaş',
+          ),
+        );
+        final added = await r.recurring.generateDue(DateTime(2026, 12, 5));
+        expect(added.single.type, TxType.income);
       });
     });
   });

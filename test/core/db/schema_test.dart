@@ -126,6 +126,11 @@ void main() {
       expect(idx, hasLength(1));
       expect(await upgraded.query('budgets'), hasLength(1));
       expect(await upgraded.getVersion(), AppDatabase.version);
+      expect(AppDatabase.version, 3);
+      final rules = await upgraded.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recurring_rules'",
+      );
+      expect(rules, hasLength(1));
       await upgraded.close();
       await dir.delete(recursive: true);
     },

@@ -96,6 +96,12 @@ class SqliteCategoryRepository implements CategoryRepository {
         where: 'category_id = ?',
         whereArgs: [id],
       );
+      await txn.update(
+        'recurring_rules',
+        {'category_id': fallback.single['id']},
+        where: 'category_id = ?',
+        whereArgs: [id],
+      );
       // Bütçe limitleri ON DELETE CASCADE ile silinir.
       await txn.delete('categories', where: 'id = ?', whereArgs: [id]);
     });

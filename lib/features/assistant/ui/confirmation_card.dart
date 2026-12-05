@@ -316,11 +316,14 @@ class _ReceiptItemRow extends StatelessWidget {
     final unitText = _formatUnitPriceText(item, style);
     final hasDiscount = item.discountTl != null && item.discountTl! > 0;
     final discKurus = hasDiscount ? tlToKurus(item.discountTl!) : 0;
-    final origKurus = hasDiscount ? tlToKurus(item.priceTl + item.discountTl!) : 0;
+    final origKurus = hasDiscount
+        ? tlToKurus(item.priceTl + item.discountTl!)
+        : 0;
 
     final priceWidget = Column(
-      crossAxisAlignment:
-          largeText ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+      crossAxisAlignment: largeText
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
       children: [
         if (discKurus > 0)
           Text(

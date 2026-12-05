@@ -46,22 +46,23 @@ String reconstructReceiptLines(List<OcrTextLine> lines) {
   final cosA = useRotation ? math.cos(rad) : 1.0;
   final sinA = useRotation ? math.sin(rad) : 0.0;
 
-  final projected = [
-    for (final line in valid)
-      _ProjectedLine(
-        text: line.text.trim(),
-        x: useRotation
-            ? line.centerX * cosA + line.centerY * sinA
-            : line.left,
-        y: useRotation
-            ? -line.centerX * sinA + line.centerY * cosA
-            : line.centerY,
-        height: line.height > 0 ? line.height : 12.0,
-      ),
-  ]..sort((a, b) {
-    final dy = a.y.compareTo(b.y);
-    return dy != 0 ? dy : a.x.compareTo(b.x);
-  });
+  final projected =
+      [
+        for (final line in valid)
+          _ProjectedLine(
+            text: line.text.trim(),
+            x: useRotation
+                ? line.centerX * cosA + line.centerY * sinA
+                : line.left,
+            y: useRotation
+                ? -line.centerX * sinA + line.centerY * cosA
+                : line.centerY,
+            height: line.height > 0 ? line.height : 12.0,
+          ),
+      ]..sort((a, b) {
+        final dy = a.y.compareTo(b.y);
+        return dy != 0 ? dy : a.x.compareTo(b.x);
+      });
 
   final rows = <_OcrRow>[];
   for (final item in projected) {
