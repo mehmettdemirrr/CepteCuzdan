@@ -90,6 +90,32 @@ void main() {
     expect(manifest, contains('android:fullBackupContent="false"'));
   });
 
+  test('Android 12+ cihazdan cihaza aktarım ve bulut yedeği veri almaz', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    expect(
+      manifest,
+      contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+    );
+    final rules = File('android/app/src/main/res/xml/data_extraction_rules.xml')
+        .readAsStringSync();
+    for (final section in ['cloud-backup', 'device-transfer']) {
+      final body = RegExp('<$section>([\\s\\S]*?)</$section>')
+          .firstMatch(rules)
+          ?.group(1);
+      expect(body, isNotNull, reason: section);
+      for (final domain in [
+        'root',
+        'file',
+        'database',
+        'sharedpref',
+        'external',
+      ]) {
+        expect(body, contains('domain="$domain"'), reason: '$section/$domain');
+      }
+    }
+  });
+
   group('tarih seçici', () {
     testWidgets('eski tarihli kayıt açılınca tarih seçici çökmez', (t) async {
       final d = TestDeps();

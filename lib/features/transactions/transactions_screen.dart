@@ -189,7 +189,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           await context.read<TransactionProvider>().delete(tx.id!);
         } catch (e) {
           // Silinemeyen satır listeye geri döner.
-          debugPrint('İşlem silinemedi: $e');
+          debugPrint('İşlem silinemedi (${e.runtimeType})');
           if (mounted) {
             setState(() {
               _dismissed.remove(tx.id);
