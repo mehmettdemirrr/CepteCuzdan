@@ -51,7 +51,7 @@ class SettingsScreen extends StatelessWidget {
     try {
       await reset();
     } catch (e) {
-      debugPrint('Veri sıfırlama başarısız: $e');
+      debugPrint('Veri sıfırlama başarısız (${e.runtimeType})');
       messenger.showSnackBar(
         const SnackBar(content: Text('Veriler sıfırlanamadı')),
       );

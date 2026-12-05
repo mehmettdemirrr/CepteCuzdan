@@ -102,7 +102,7 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
       }
     } catch (e) {
       // Form açık kalır, girilen değerler kaybolmaz.
-      debugPrint('İşlem kaydedilemedi: $e');
+      debugPrint('İşlem kaydedilemedi (${e.runtimeType})');
       if (!mounted) return;
       setState(() => _saving = false);
       messenger.showSnackBar(

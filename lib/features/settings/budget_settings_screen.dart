@@ -131,7 +131,7 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
       );
     } catch (e) {
       // Alanlar olduğu gibi kalır; değişiklik "kaydedilmedi" sayılır.
-      debugPrint('Bütçe kaydedilemedi: $e');
+      debugPrint('Bütçe kaydedilemedi (${e.runtimeType})');
       if (!mounted) return;
       setState(() => _saving = false);
       messenger.showSnackBar(

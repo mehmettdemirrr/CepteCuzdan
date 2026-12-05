@@ -80,7 +80,7 @@ class TransactionProvider extends ChangeNotifier {
       try {
         await cb(d);
       } catch (e) {
-        debugPrint('Bütçe kontrolü başarısız: $e');
+        debugPrint('Bütçe kontrolü başarısız (${e.runtimeType})');
       }
     }
   }

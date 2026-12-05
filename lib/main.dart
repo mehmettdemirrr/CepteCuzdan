@@ -50,7 +50,7 @@ Future<void> main() async {
   try {
     await notifier.init();
   } catch (e) {
-    debugPrint('Bildirimler başlatılamadı: $e');
+    debugPrint('Bildirimler başlatılamadı (${e.runtimeType})');
   }
   runApp(
     buildProviders(
@@ -63,7 +63,7 @@ Future<void> main() async {
     try {
       await notifier.requestPermission();
     } catch (e) {
-      debugPrint('Bildirim izni istenemedi: $e');
+      debugPrint('Bildirim izni istenemedi (${e.runtimeType})');
     }
   });
 }
