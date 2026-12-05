@@ -73,7 +73,7 @@ Mehmet nasıl yapılacağını Claude'a bıraktı ("bunun için bir plan oluştu
 
 Kural oluşturulurken `next_due = firstDue(...)`. Kullanıcı ayın 5'inde "her ayın 1'i" kuralı eklerse ilk kayıt gelecek ayın 1'inde olur; bu ay geriye dönük eklenmez.
 
-**Kural düzenlenince:** ad, tutar, kategori ve tür yalnızca bundan sonraki kayıtları etkiler; geçmiş işlemler değişmez. Gün değişirse `next_due` aynı ayda kalır, yalnızca günü yeni güne alınır (kısa ayda son gün); bu tarih bugünden önceyse bir sonraki aya geçer. Böylece bu ayın kaydı zaten yapılmışsa aynı ay ikinci kez eklenmez (Claude'un kararı).
+**Kural düzenlenince:** ad, tutar, kategori ve tür yalnızca bundan sonraki kayıtları etkiler; geçmiş işlemler değişmez. `next_due` formdan değil kayıttan alınır. Gün değişirse `next_due` henüz kaydedilmemiş ayda kalır, yalnızca günü yeni güne alınır (kısa ayda son gün): bu ay kaydedildiyse aynı ay ikinci kez eklenmez, kaydedilmediyse yeni gün geçmiş olsa bile bu ay atlanmaz. Duraklatılmış kural yeniden açılırsa `next_due = firstDue(...)`: duraklatılan aylar geriye dönük eklenmez. Ekleme ve düzenlemeden sonra üretim hemen çalışır; vadesi bugün olan kural hemen kaydedilir. Formda gün varsayılan olarak boştur. (5 Aralık inceleme sonrası güncellendi.)
 
 ### 3. Üretim (çift kayıt olmadan)
 

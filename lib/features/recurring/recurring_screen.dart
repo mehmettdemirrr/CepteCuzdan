@@ -87,9 +87,8 @@ class _RecurringScreenState extends State<RecurringScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final rules = context
-        .watch<RecurringProvider>()
-        .rules
+    final provider = context.watch<RecurringProvider>();
+    final rules = provider.rules
         .where((r) => !_dismissed.contains(r.id))
         .toList();
 
@@ -103,7 +102,16 @@ class _RecurringScreenState extends State<RecurringScreen> {
       body: SafeArea(
         top: false,
         child: ContentWidth(
-          child: rules.isEmpty
+          child: rules.isEmpty && provider.loadFailed
+              ? EmptyState(
+                  icon: Icons.error_outline,
+                  message: 'Düzenli işlemler yüklenemedi',
+                  action: FilledButton(
+                    onPressed: provider.load,
+                    child: const Text('Tekrar dene'),
+                  ),
+                )
+              : rules.isEmpty
               ? const EmptyState(
                   icon: Icons.event_repeat,
                   message: 'Henüz düzenli işlem yok',

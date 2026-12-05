@@ -35,11 +35,30 @@ class RecurringProvider extends ChangeNotifier {
   Future<void> _queue = Future.value();
   bool _disposed = false;
 
+  bool _loadFailed = false;
+
+  /// Son yükleme hata verdiyse `true` (ekran "yüklenemedi" gösterir).
+  bool get loadFailed => _loadFailed;
+
   Future<void> load() async {
-    _rules = await _repo.all();
+    try {
+      _rules = await _repo.all();
+      _loadFailed = false;
+    } catch (e) {
+      debugPrint('Düzenli işlemler yüklenemedi (${e.runtimeType})');
+      _loadFailed = true;
+    }
     if (!_disposed) notifyListeners();
   }
 
+  /// [job]'u üretimle aynı sıraya koyar: bir üretim sürerken kural yazılmaz.
+  Future<T> _enqueue<T>(Future<T> Function() job) {
+    final result = _queue.then((_) => job());
+    _queue = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  /// Kuralı kaydeder; vadesi bugünse hemen işlem olarak eklenir.
   Future<RecurringRule> add({
     required String name,
     required TxType type,
@@ -59,37 +78,44 @@ class RecurringProvider extends ChangeNotifier {
       active: active,
       createdAt: today,
     );
-    final id = await _repo.add(rule);
+    final id = await _enqueue(() => _repo.add(rule));
+    await runDue();
     await load();
     return rule.copyWith(id: id);
   }
 
-  /// Ad, tutar, kategori ve tür yalnızca sonraki kayıtları etkiler. Gün
-  /// değişirse `nextDue` aynı ayda kalır (bu ay ikinci kez eklenmez).
+  /// Ad, tutar, kategori ve tür yalnızca sonraki kayıtları etkiler. `nextDue`
+  /// ekrandan değil kayıttan alınır (form açıkken üretim olduysa geri
+  /// alınmasın): gün değişirse aynı ayda kalır, duraklatılmış kural yeniden
+  /// açılırsa kaçan aylar eklenmez.
   Future<void> update(RecurringRule edited) async {
-    final old = _rules.where((r) => r.id == edited.id).firstOrNull;
-    var next = edited;
-    if (old != null && old.dayOfMonth != edited.dayOfMonth) {
-      next = edited.copyWith(
-        nextDue: rescheduleDue(old.nextDue, edited.dayOfMonth, now()),
+    await _enqueue(() async {
+      final stored = (await _repo.all())
+          .where((r) => r.id == edited.id)
+          .firstOrNull;
+      if (stored == null) return;
+      var nextDue = stored.nextDue;
+      if (edited.active && !stored.active) {
+        nextDue = firstDue(edited.dayOfMonth, now());
+      } else if (edited.dayOfMonth != stored.dayOfMonth) {
+        nextDue = rescheduleDue(stored.nextDue, edited.dayOfMonth);
+      }
+      await _repo.update(
+        edited.copyWith(name: edited.name.trim(), nextDue: nextDue),
       );
-    }
-    await _repo.update(next.copyWith(name: next.name.trim()));
+    });
+    await runDue();
     await load();
   }
 
   Future<void> delete(int id) async {
-    await _repo.delete(id);
+    await _enqueue(() => _repo.delete(id));
     await load();
   }
 
   /// Vadesi gelenleri kaydeder ve eklenen işlemleri döndürür. Hata olursa
   /// loglanır ve boş liste döner (açılış etkilenmez).
-  Future<List<TransactionRecord>> runDue() {
-    final result = _queue.then((_) => _run());
-    _queue = result.then((_) {}, onError: (_) {});
-    return result;
-  }
+  Future<List<TransactionRecord>> runDue() => _enqueue(_run);
 
   Future<List<TransactionRecord>> _run() async {
     try {

@@ -27,7 +27,10 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
   late final TextEditingController _name;
   late final TextEditingController _amount;
   int? _categoryId;
-  late int _day;
+
+  /// Yeni kuralda boş: kullanıcı günü bilerek seçsin (bugün sessizce
+  /// kaydedilmesin).
+  int? _day;
   late bool _active;
   bool _saving = false;
 
@@ -45,7 +48,7 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
       text: i == null ? '' : formatKurusInput(i.amount),
     );
     _categoryId = i?.categoryId;
-    _day = i?.dayOfMonth ?? DateTime.now().day.clamp(1, 28);
+    _day = i?.dayOfMonth;
     _active = i?.active ?? true;
   }
 
@@ -56,12 +59,46 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
     super.dispose();
   }
 
-  /// Kaydedilince ilk / sonraki kaydın tarihi.
-  DateTime _nextDue(DateTime today) {
+  /// Kaydedilince ilk / sonraki kaydın tarihi (RecurringProvider ile aynı
+  /// kural).
+  DateTime _nextDue(int day, DateTime today) {
     final i = widget.initial;
-    if (i == null) return firstDue(_day, today);
-    if (i.dayOfMonth == _day) return i.nextDue;
-    return rescheduleDue(i.nextDue, _day, today);
+    if (i == null || (_active && !i.active)) return firstDue(day, today);
+    if (i.dayOfMonth == day) return i.nextDue;
+    return rescheduleDue(i.nextDue, day);
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Düzenli işlem silinsin mi?'),
+        content: const Text('Daha önce kaydedilen işlemler silinmez.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      await context.read<RecurringProvider>().delete(widget.initial!.id!);
+    } catch (e) {
+      debugPrint('Düzenli işlem silinemedi (${e.runtimeType})');
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Düzenli işlem silinemedi')),
+      );
+      return;
+    }
+    if (mounted) navigator.pop(true);
   }
 
   Future<void> _save() async {
@@ -79,7 +116,7 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
           type: _type,
           amount: amount,
           categoryId: _categoryId!,
-          dayOfMonth: _day,
+          dayOfMonth: _day!,
           active: _active,
         );
       } else {
@@ -89,7 +126,7 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
             type: _type,
             amount: amount,
             categoryId: _categoryId,
-            dayOfMonth: _day,
+            dayOfMonth: _day!,
             active: _active,
           ),
         );
@@ -123,6 +160,14 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEdit ? 'Düzenli işlemi düzenle' : 'Yeni düzenli işlem'),
+        actions: [
+          if (_isEdit)
+            IconButton(
+              tooltip: 'Sil',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _saving ? null : _delete,
+            ),
+        ],
       ),
       body: SafeArea(
         top: false,
@@ -225,7 +270,7 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
                   menuMaxHeight: 320,
                   decoration: InputDecoration(
                     labelText: 'Ayın günü',
-                    helperText: _day >= 29
+                    helperText: (_day ?? 0) >= 29
                         ? 'Kısa aylarda ayın son günü'
                         : null,
                   ),
@@ -242,6 +287,7 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
                   onChanged: (v) {
                     if (v != null) setState(() => _day = v);
                   },
+                  validator: (v) => v == null ? 'Gün seçiniz' : null,
                 ),
                 SwitchListTile(
                   key: const Key('recurring-active'),
@@ -251,14 +297,16 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
                   value: _active,
                   onChanged: (v) => setState(() => _active = v),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '${_isEdit ? 'Sonraki kayıt' : 'İlk kayıt'}: '
-                  '${_dateFormat.format(_nextDue(today))}',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (_day != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '${_isEdit ? 'Sonraki kayıt' : 'İlk kayıt'}: '
+                    '${_dateFormat.format(_nextDue(_day!, today))}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 24),
                 FilledButton(
                   onPressed: _saving ? null : _save,

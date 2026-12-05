@@ -21,15 +21,12 @@ void main() {
     expect(nextDueAfter(DateTime(2026, 12, 10), 10), DateTime(2027, 1, 10));
   });
 
-  test('rescheduleDue aynı ayı korur, geçmişe düşerse sonraki aya geçer', () {
-    expect(
-      rescheduleDue(DateTime(2027, 1, 1), 20, DateTime(2026, 12, 5)),
-      DateTime(2027, 1, 20),
-    );
-    expect(
-      rescheduleDue(DateTime(2026, 12, 20), 3, DateTime(2026, 12, 5)),
-      DateTime(2027, 1, 3),
-    );
+  test('rescheduleDue henüz kaydedilmemiş ayda kalır', () {
+    // Aralık kaydedildi, sıradaki Ocak: Ocak'ın 20'si.
+    expect(rescheduleDue(DateTime(2027, 1, 1), 20), DateTime(2027, 1, 20));
+    // Aralık henüz kaydedilmedi: gün geçmiş olsa da Aralık atlanmaz.
+    expect(rescheduleDue(DateTime(2026, 12, 20), 3), DateTime(2026, 12, 3));
+    expect(rescheduleDue(DateTime(2027, 2, 28), 31), DateTime(2027, 2, 28));
   });
 
   test('dayOfMonthLabel Türkçe ek', () {

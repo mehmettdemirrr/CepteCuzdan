@@ -1,5 +1,7 @@
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
+import 'package:cepte_cuzdan/core/models/transaction_record.dart';
+import 'package:cepte_cuzdan/core/repositories/recurring_rule_repository.dart';
 import 'package:cepte_cuzdan/features/recurring/recurring_provider.dart';
 import 'package:cepte_cuzdan/features/transactions/transaction_provider.dart';
 import 'package:flutter/foundation.dart';
@@ -51,22 +53,22 @@ void main() {
   });
 
   test("runDue işlemleri ekler ve TransactionProvider'a bildirir", () async {
-    final r = await addRule(5);
-    await repos.recurring.update(r.copyWith(nextDue: DateTime(2026, 11, 5)));
+    final r = await addRule(4);
+    await repos.recurring.update(r.copyWith(nextDue: DateTime(2026, 11, 4)));
     final before = txs.revision;
     final added = await p.runDue();
     expect(added.map((t) => t.date), [
-      DateTime(2026, 11, 5),
-      DateTime(2026, 12, 5),
+      DateTime(2026, 11, 4),
+      DateTime(2026, 12, 4),
     ]);
     expect(txs.revision, before + 1);
     expect(checked, isNotEmpty);
-    expect(p.rules.single.nextDue, DateTime(2027, 1, 5));
+    expect(p.rules.single.nextDue, DateTime(2027, 1, 4));
   });
 
   test('runDue iki kez beklenmeden çağrılınca çift kayıt yok', () async {
-    final r = await addRule(5);
-    await repos.recurring.update(r.copyWith(nextDue: DateTime(2026, 11, 5)));
+    final r = await addRule(4);
+    await repos.recurring.update(r.copyWith(nextDue: DateTime(2026, 11, 4)));
     final a = p.runDue();
     final b = p.runDue();
     final results = await Future.wait([a, b]);
@@ -94,4 +96,62 @@ void main() {
     await p.delete(r.id!);
     expect(p.rules, isEmpty);
   });
+
+  test('bugün vadeli kural eklenince hemen kaydedilir', () async {
+    await addRule(5);
+    final saved = await repos.txs.query();
+    expect(saved.single.date, DateTime(2026, 12, 5));
+    expect(p.rules.single.nextDue, DateTime(2027, 1, 5));
+  });
+
+  test('düzenleme üretimden sonra vadeyi geri almaz', () async {
+    final stale = await addRule(5); // nextDue 5 Aralık; hemen kaydedilir
+    await p.update(stale.copyWith(amount: 800000)); // eski nextDue taşıyor
+    expect(p.rules.single.nextDue, DateTime(2027, 1, 5));
+    expect(await p.runDue(), isEmpty);
+    expect(await repos.txs.query(), hasLength(1));
+  });
+
+  test('duraklatılmış kural açılınca kaçan aylar eklenmez', () async {
+    final r = await addRule(10);
+    await repos.recurring.update(
+      r.copyWith(active: false, nextDue: DateTime(2026, 9, 10)),
+    );
+    await p.load();
+    await p.update(p.rules.single.copyWith(active: true));
+    expect(p.rules.single.nextDue, DateTime(2026, 12, 10));
+    expect(await repos.txs.query(), isEmpty);
+  });
+
+  test('gün öne alınınca bu ayın kaydı kaybolmaz', () async {
+    final r = await addRule(20); // nextDue 20 Aralık
+    await p.update(r.copyWith(dayOfMonth: 3)); // 3 Aralık geçti
+    final saved = await repos.txs.query();
+    expect(saved.single.date, DateTime(2026, 12, 3));
+    expect(p.rules.single.nextDue, DateTime(2027, 1, 3));
+  });
+
+  test('yükleme hatası işaretlenir', () async {
+    final failing = RecurringProvider(
+      _FailingAll(),
+      transactions: txs,
+      now: () => DateTime(2026, 12, 5),
+    );
+    await failing.load();
+    expect(failing.loadFailed, isTrue);
+    expect(failing.rules, isEmpty);
+  });
+}
+
+class _FailingAll implements RecurringRuleRepository {
+  @override
+  Future<List<RecurringRule>> all() => Future.error(StateError('db'));
+  @override
+  Future<int> add(RecurringRule r) async => 1;
+  @override
+  Future<void> update(RecurringRule r) async {}
+  @override
+  Future<void> delete(int id) async {}
+  @override
+  Future<List<TransactionRecord>> generateDue(DateTime today) async => [];
 }

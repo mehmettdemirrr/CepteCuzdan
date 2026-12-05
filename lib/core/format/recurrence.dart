@@ -21,14 +21,12 @@ DateTime firstDue(int dayOfMonth, DateTime today) {
 DateTime nextDueAfter(DateTime due, int dayOfMonth) =>
     dueIn(due.year, due.month + 1, dayOfMonth);
 
-/// Gün değişince: aynı ayda yeni gün; bugünden önceye düşerse sonraki ay.
-/// Böylece bu ayın kaydı yapıldıysa aynı ay ikinci kez eklenmez.
-DateTime rescheduleDue(DateTime currentNext, int newDay, DateTime today) {
-  final sameMonth = dueIn(currentNext.year, currentNext.month, newDay);
-  return sameMonth.isBefore(_day(today))
-      ? nextDueAfter(sameMonth, newDay)
-      : sameMonth;
-}
+/// Gün değişince: henüz kaydedilmemiş ay ([currentNext]'in ayı) korunur,
+/// yalnızca günü değişir. Bu ay kaydedildiyse sıradaki ay zaten sonraki aydır
+/// (ikinci kez eklenmez); kaydedilmediyse yeni gün geçmiş olsa bile bu ay
+/// atlanmaz, bir sonraki üretimde eklenir.
+DateTime rescheduleDue(DateTime currentNext, int newDay) =>
+    dueIn(currentNext.year, currentNext.month, newDay);
 
 /// [nextDue]'dan başlayıp [today]'e (gün olarak) kadar gelen vadeler; en
 /// fazla son [limit] tanesi. [next], bugünden sonraki ilk vadedir.

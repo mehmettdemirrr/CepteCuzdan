@@ -1,6 +1,8 @@
 import 'package:cepte_cuzdan/core/format/money.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/recurring_rule.dart';
+import 'package:cepte_cuzdan/core/models/transaction_record.dart';
+import 'package:cepte_cuzdan/core/repositories/recurring_rule_repository.dart';
 import 'package:cepte_cuzdan/features/recurring/recurring_form_screen.dart';
 import 'package:cepte_cuzdan/features/recurring/recurring_screen.dart';
 import 'package:cepte_cuzdan/features/settings/settings_screen.dart';
@@ -143,4 +145,73 @@ void main() {
     expect(find.byType(RecurringFormScreen), findsOneWidget);
     expect(await d.recurring.all(), isEmpty);
   });
+
+  testWidgets('gün seçilmeden kaydedilmez', (t) async {
+    final d = _deps();
+    await _open(t, d);
+    await t.tap(find.text('Düzenli işlem ekle').last);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('recurring-name')), 'Kira');
+    await t.enterText(find.byKey(const Key('recurring-amount')), '7500');
+    await _pick(t, const Key('recurring-category'), 'Faturalar');
+    expect(find.textContaining('İlk kayıt'), findsNothing);
+    await t.ensureVisible(find.text('Kaydet'));
+    await t.tap(find.text('Kaydet'));
+    await t.pumpAndSettle();
+    expect(find.text('Gün seçiniz'), findsOneWidget);
+    expect(await d.recurring.all(), isEmpty);
+  });
+
+  testWidgets('tür değişince kategori sıfırlanır, çökmez', (t) async {
+    await _open(t, _deps());
+    await t.tap(find.text('Düzenli işlem ekle').last);
+    await t.pumpAndSettle();
+    await _pick(t, const Key('recurring-category'), 'Faturalar');
+    await t.tap(find.text('Gelir'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.text('Faturalar'), findsNothing);
+    await _pick(t, const Key('recurring-category'), 'Maaş');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('düzenleme formundan silinir (kaydırmadan)', (t) async {
+    final d = _deps();
+    await d.recurring.add(_rule());
+    await _open(t, d);
+    await t.tap(find.text('Kira'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Sil'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Sil'));
+    await t.pumpAndSettle();
+    expect(find.byType(RecurringFormScreen), findsNothing);
+    expect(find.text('Kira'), findsNothing);
+    expect(await d.recurring.all(), isEmpty);
+  });
+
+  testWidgets('yüklenemezse hata ve Tekrar dene', (t) async {
+    await pumpApp(
+      t,
+      const RecurringScreen(),
+      deps: TestDeps(recurringOverride: _FailingAll()),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Düzenli işlemler yüklenemedi'), findsOneWidget);
+    expect(find.text('Tekrar dene'), findsOneWidget);
+    expect(find.text('Henüz düzenli işlem yok'), findsNothing);
+  });
+}
+
+class _FailingAll implements RecurringRuleRepository {
+  @override
+  Future<List<RecurringRule>> all() => Future.error(StateError('db'));
+  @override
+  Future<int> add(RecurringRule r) async => 1;
+  @override
+  Future<void> update(RecurringRule r) async {}
+  @override
+  Future<void> delete(int id) async {}
+  @override
+  Future<List<TransactionRecord>> generateDue(DateTime today) async => [];
 }
