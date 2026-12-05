@@ -8,10 +8,12 @@ import '../core/format/money.dart';
 import '../core/db/sqlite_budget_repository.dart';
 import '../core/db/sqlite_category_repository.dart';
 import '../core/db/sqlite_chat_message_repository.dart';
+import '../core/db/sqlite_recurring_rule_repository.dart';
 import '../core/db/sqlite_transaction_repository.dart';
 import '../core/repositories/budget_repository.dart';
 import '../core/repositories/category_repository.dart';
 import '../core/repositories/chat_message_repository.dart';
+import '../core/repositories/recurring_rule_repository.dart';
 import '../core/repositories/transaction_repository.dart';
 import '../features/assistant/services/gemini/expense_draft_service.dart';
 import '../features/assistant/services/gemini/gemini_client.dart';
@@ -23,6 +25,7 @@ import '../features/budget/alert_notifier.dart';
 import '../features/budget/budget_alert_service.dart';
 import '../features/budget/budget_provider.dart';
 import '../features/dashboard/dashboard_provider.dart';
+import '../features/recurring/recurring_provider.dart';
 import '../features/reports/report_provider.dart';
 import '../features/settings/data_resetter.dart';
 import '../features/settings/settings_provider.dart';
@@ -37,10 +40,12 @@ class AppDeps {
     required this.categories,
     required this.budgets,
     required this.chats,
+    required this.recurring,
     required this.notifier,
     required this.prefs,
     required this.resetData,
-  });
+    DateTime Function()? now,
+  }) : now = now ?? DateTime.now;
 
   factory AppDeps.sqlite(
     Database db,
@@ -51,6 +56,7 @@ class AppDeps {
     categories: SqliteCategoryRepository(db),
     budgets: SqliteBudgetRepository(db),
     chats: SqliteChatMessageRepository(db),
+    recurring: SqliteRecurringRuleRepository(db),
     notifier: notifier,
     prefs: prefs,
     resetData: () => AppDatabase.resetAll(db),
@@ -60,11 +66,15 @@ class AppDeps {
   final CategoryRepository categories;
   final BudgetRepository budgets;
   final ChatMessageRepository chats;
+  final RecurringRuleRepository recurring;
   final AlertNotifier notifier;
   final SharedPreferences prefs;
 
   /// Verileri sıfırlar (bkz. [DataResetter]).
   final Future<void> Function() resetData;
+
+  /// Bugün; düzenli işlemlerin vadesi buna göre (testlerde sabitlenir).
+  final DateTime Function() now;
 }
 
 /// Tüm repository, servis ve provider'ları [child]'ın üstüne kurar.
@@ -117,6 +127,14 @@ Widget buildProviders({required AppDeps deps, required Widget child}) {
           budgets: deps.budgets,
           events: c.read<TransactionProvider>(),
         )..load(),
+      ),
+      ChangeNotifierProvider(
+        create: (c) => RecurringProvider(
+          deps.recurring,
+          transactions: c.read<TransactionProvider>(),
+          resets: c.read<DataResetter>().resets,
+          now: deps.now,
+        ),
       ),
       ChangeNotifierProvider(
         create: (c) =>
