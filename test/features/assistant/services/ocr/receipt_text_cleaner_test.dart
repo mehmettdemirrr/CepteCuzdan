@@ -50,78 +50,138 @@ void main() {
   });
 
   group('reconstructReceiptLines', () {
-    test('ayrı sütun bloklarından gelen ürün ve fiyatları aynı satırda hizalar', () {
-      // ML Kit tipik olarak önce sol sütunu, sonra orta ve sağ sütunu ayrı blokta döner.
-      const lines = [
-        // Sol sütun (ürünler)
-        OcrTextLine(text: 'VIVIDENT NANE', left: 50, top: 200, right: 220, bottom: 224),
-        OcrTextLine(text: 'PATATES1000GNIMET', left: 50, top: 230, right: 250, bottom: 254),
-        OcrTextLine(text: 'TORKU SÜT', left: 50, top: 260, right: 180, bottom: 284),
-        // Orta sütun (KDV oranları)
-        OcrTextLine(text: '%1.0', left: 320, top: 201, right: 370, bottom: 223),
-        OcrTextLine(text: '%1.0', left: 320, top: 231, right: 370, bottom: 253),
-        OcrTextLine(text: '%1.0', left: 320, top: 261, right: 370, bottom: 283),
-        // Sağ sütun (fiyatlar)
-        OcrTextLine(text: '*53.50', left: 460, top: 202, right: 540, bottom: 224),
-        OcrTextLine(text: '*95.00', left: 460, top: 232, right: 540, bottom: 254),
-        OcrTextLine(text: '*69.50', left: 460, top: 262, right: 540, bottom: 284),
-      ];
+    test(
+      'ayrı sütun bloklarından gelen ürün ve fiyatları aynı satırda hizalar',
+      () {
+        // ML Kit tipik olarak önce sol sütunu, sonra orta ve sağ sütunu ayrı blokta döner.
+        const lines = [
+          // Sol sütun (ürünler)
+          OcrTextLine(
+            text: 'VIVIDENT NANE',
+            left: 50,
+            top: 200,
+            right: 220,
+            bottom: 224,
+          ),
+          OcrTextLine(
+            text: 'PATATES1000GNIMET',
+            left: 50,
+            top: 230,
+            right: 250,
+            bottom: 254,
+          ),
+          OcrTextLine(
+            text: 'TORKU SÜT',
+            left: 50,
+            top: 260,
+            right: 180,
+            bottom: 284,
+          ),
+          // Orta sütun (KDV oranları)
+          OcrTextLine(
+            text: '%1.0',
+            left: 320,
+            top: 201,
+            right: 370,
+            bottom: 223,
+          ),
+          OcrTextLine(
+            text: '%1.0',
+            left: 320,
+            top: 231,
+            right: 370,
+            bottom: 253,
+          ),
+          OcrTextLine(
+            text: '%1.0',
+            left: 320,
+            top: 261,
+            right: 370,
+            bottom: 283,
+          ),
+          // Sağ sütun (fiyatlar)
+          OcrTextLine(
+            text: '*53.50',
+            left: 460,
+            top: 202,
+            right: 540,
+            bottom: 224,
+          ),
+          OcrTextLine(
+            text: '*95.00',
+            left: 460,
+            top: 232,
+            right: 540,
+            bottom: 254,
+          ),
+          OcrTextLine(
+            text: '*69.50',
+            left: 460,
+            top: 262,
+            right: 540,
+            bottom: 284,
+          ),
+        ];
 
-      final reconstructed = reconstructReceiptLines(lines);
+        final reconstructed = reconstructReceiptLines(lines);
 
-      expect(
-        reconstructed,
-        'VIVIDENT NANE %1.0 *53.50\n'
-        'PATATES1000GNIMET %1.0 *95.00\n'
-        'TORKU SÜT %1.0 *69.50',
-      );
-    });
+        expect(
+          reconstructed,
+          'VIVIDENT NANE %1.0 *53.50\n'
+          'PATATES1000GNIMET %1.0 *95.00\n'
+          'TORKU SÜT %1.0 *69.50',
+        );
+      },
+    );
 
-    test('eğik çekilmiş fişte satır açısını düzelterek fiyat kaymasını önler', () {
-      // 5 derece saat yönünde eğik fiş: sağ sütun (x≈500) soldakine (x≈100) göre
-      // yaklaşık 400 * tan(5°) ≈ 35 px daha aşağıda görünür (satır yüksekliği 24 px).
-      const lines = [
-        OcrTextLine(
-          text: 'VIVIDENT NANE',
-          left: 60,
-          top: 200,
-          right: 200,
-          bottom: 224,
-          angleDegrees: 5.0,
-        ),
-        OcrTextLine(
-          text: 'PATATES 1KG',
-          left: 60,
-          top: 234,
-          right: 200,
-          bottom: 258,
-          angleDegrees: 5.0,
-        ),
-        OcrTextLine(
-          text: '*53.50',
-          left: 460,
-          top: 235,
-          right: 540,
-          bottom: 259,
-          angleDegrees: 5.0,
-        ),
-        OcrTextLine(
-          text: '*95.00',
-          left: 460,
-          top: 269,
-          right: 540,
-          bottom: 293,
-          angleDegrees: 5.0,
-        ),
-      ];
+    test(
+      'eğik çekilmiş fişte satır açısını düzelterek fiyat kaymasını önler',
+      () {
+        // 5 derece saat yönünde eğik fiş: sağ sütun (x≈500) soldakine (x≈100) göre
+        // yaklaşık 400 * tan(5°) ≈ 35 px daha aşağıda görünür (satır yüksekliği 24 px).
+        const lines = [
+          OcrTextLine(
+            text: 'VIVIDENT NANE',
+            left: 60,
+            top: 200,
+            right: 200,
+            bottom: 224,
+            angleDegrees: 5.0,
+          ),
+          OcrTextLine(
+            text: 'PATATES 1KG',
+            left: 60,
+            top: 234,
+            right: 200,
+            bottom: 258,
+            angleDegrees: 5.0,
+          ),
+          OcrTextLine(
+            text: '*53.50',
+            left: 460,
+            top: 235,
+            right: 540,
+            bottom: 259,
+            angleDegrees: 5.0,
+          ),
+          OcrTextLine(
+            text: '*95.00',
+            left: 460,
+            top: 269,
+            right: 540,
+            bottom: 293,
+            angleDegrees: 5.0,
+          ),
+        ];
 
-      final reconstructed = reconstructReceiptLines(lines);
+        final reconstructed = reconstructReceiptLines(lines);
 
-      expect(
-        reconstructed,
-        'VIVIDENT NANE *53.50\n'
-        'PATATES 1KG *95.00',
-      );
-    });
+        expect(
+          reconstructed,
+          'VIVIDENT NANE *53.50\n'
+          'PATATES 1KG *95.00',
+        );
+      },
+    );
   });
 }

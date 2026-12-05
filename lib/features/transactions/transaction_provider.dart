@@ -62,6 +62,17 @@ class TransactionProvider extends ChangeNotifier {
   Future<List<ReceiptItem>> itemsOf(int transactionId) =>
       _repo.itemsOf(transactionId);
 
+  /// İşlemler başka bir yoldan (düzenli işlem üretimi, tek DB işleminde)
+  /// eklendiğinde çağrılır: [revision] bir artar, bütçe kontrolü her ay için
+  /// bir kez çalışır.
+  Future<void> addedExternally(List<DateTime> dates) {
+    final byMonth = <String, DateTime>{};
+    for (final d in dates) {
+      byMonth.putIfAbsent(monthKey(d), () => d);
+    }
+    return _changed(byMonth.values.toList());
+  }
+
   /// Veri dışarıdan değiştiğinde (bütçe kaydı, veri sıfırlama) çağrılır.
   void markChanged() {
     _revision++;
