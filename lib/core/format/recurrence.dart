@@ -1,0 +1,31 @@
+/// Aylık düzenli işlemlerin vade hesabı. Tüm sonuçlar gün olarak (00:00).
+library;
+
+/// [year]/[month] ayının [dayOfMonth]'u; ay o kadar uzun değilse son günü.
+DateTime dueIn(int year, int month, int dayOfMonth) {
+  final lastDay = DateTime(year, month + 1, 0).day;
+  return DateTime(year, month, dayOfMonth > lastDay ? lastDay : dayOfMonth);
+}
+
+DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+/// İlk vade: bu ayın vadesi bugün ya da sonrasıysa o, değilse gelecek ayınki.
+DateTime firstDue(int dayOfMonth, DateTime today) {
+  final thisMonth = dueIn(today.year, today.month, dayOfMonth);
+  return thisMonth.isBefore(_day(today))
+      ? dueIn(today.year, today.month + 1, dayOfMonth)
+      : thisMonth;
+}
+
+/// [due]'dan sonraki ayın vadesi (kısa ay sonrası asıl güne döner).
+DateTime nextDueAfter(DateTime due, int dayOfMonth) =>
+    dueIn(due.year, due.month + 1, dayOfMonth);
+
+/// Gün değişince: aynı ayda yeni gün; bugünden önceye düşerse sonraki ay.
+/// Böylece bu ayın kaydı yapıldıysa aynı ay ikinci kez eklenmez.
+DateTime rescheduleDue(DateTime currentNext, int newDay, DateTime today) {
+  final sameMonth = dueIn(currentNext.year, currentNext.month, newDay);
+  return sameMonth.isBefore(_day(today))
+      ? nextDueAfter(sameMonth, newDay)
+      : sameMonth;
+}
