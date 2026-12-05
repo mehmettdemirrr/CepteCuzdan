@@ -6,6 +6,7 @@ import 'package:cepte_cuzdan/features/assistant/services/gemini/expense_draft_se
 import 'package:cepte_cuzdan/features/assistant/services/gemini/gemini_client.dart';
 import 'package:cepte_cuzdan/features/assistant/services/gemini/parsed_expense_draft.dart';
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeGeminiClient implements GeminiClient {
@@ -192,6 +193,54 @@ void main() {
         final error = (result as ExpenseDraftFailure).error;
         expect(error.code, ExpenseDraftErrorCode.networkOrService);
         expect(error.userMessage, contains('zaman aşımı'));
+      },
+    );
+
+    test(
+      'FirebaseException (ör. App Check hatası) networkOrService olarak döner',
+      () async {
+        final client = _FakeGeminiClient(
+          error: FirebaseException(
+            plugin: 'firebase_app_check',
+            code: 'unknown',
+            message: 'Play Integrity failed',
+          ),
+        );
+        final service = ExpenseDraftService(client);
+
+        final result = await service.extractDraft(
+          rawText: 'Kahve 90 TL',
+          today: today,
+          categoriesByType: categories,
+          source: TxSource.chat,
+        );
+
+        expect(result, isA<ExpenseDraftFailure>());
+        expect(
+          (result as ExpenseDraftFailure).error.code,
+          ExpenseDraftErrorCode.networkOrService,
+        );
+      },
+    );
+
+    test(
+      'sistem talimatı indirim düşülmüş net kalem fiyatı ve ÖDENECEK TUTAR kuralını içerir',
+      () async {
+        final client = _FakeGeminiClient(
+          response:
+              '{"type":"expense","amount":335.75,"merchant":"A101","date":"2026-11-30","category":"Market","items":[]}',
+        );
+        final service = ExpenseDraftService(client);
+
+        await service.extractDraft(
+          rawText: 'A101 ÖDENECEK TUTAR 335.75',
+          today: today,
+          categoriesByType: categories,
+          source: TxSource.receipt,
+        );
+
+        expect(client.lastSystemInstruction, contains('ÖDENECEK TUTAR'));
+        expect(client.lastSystemInstruction, contains('indirim'));
       },
     );
   });

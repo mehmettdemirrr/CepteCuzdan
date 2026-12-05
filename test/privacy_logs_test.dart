@@ -5,9 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Bu satır PR #8'in (Berkay) main.dart değişikliğiyle aynı yerde; çakışma
-/// olmasın diye orada düzeltilecek.
-const _allowed = {'lib/main.dart: Firebase başlatılamadı'};
+const _allowed = <String>{};
 
 void main() {
   test('debugPrint ham istisna metnini loglamıyor', () {

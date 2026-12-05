@@ -176,10 +176,31 @@ class LocalReceiptImageStorage implements ReceiptImageStorage {
 
   @override
   Future<void> deleteReceipt(String path) async {
-    final file = File(path);
-    if (await file.exists()) {
-      await file.delete();
+    if (path.trim().isEmpty) return;
+    final docs = await _documentsDirectoryProvider();
+    final receiptsDir = Directory(p.join(docs.path, 'receipts'));
+    final receiptsCanonical = p.canonicalize(receiptsDir.path);
+    final targetCanonical = p.canonicalize(path);
+    if (!p.isWithin(receiptsCanonical, targetCanonical)) {
+      debugPrint(
+        'LocalReceiptImageStorage: receipts dizini dışındaki dosya silinmedi.',
+      );
+      return;
     }
+    final file = File(targetCanonical);
+    if (!await file.exists()) return;
+    // Sembolik bağlantı kaçışına karşı çözümlenmiş yolu tekrar doğrula.
+    if (await receiptsDir.exists()) {
+      final resolvedReceipts = await receiptsDir.resolveSymbolicLinks();
+      final resolvedTarget = await file.resolveSymbolicLinks();
+      if (!p.isWithin(resolvedReceipts, resolvedTarget)) {
+        debugPrint(
+          'LocalReceiptImageStorage: receipts dizini dışına çıkan bağlantı silinmedi.',
+        );
+        return;
+      }
+    }
+    await file.delete();
   }
 
   @override
@@ -229,7 +250,22 @@ class MlKitTextOcrEngine implements TextOcrEngine {
     try {
       final inputImage = InputImage.fromFilePath(imagePath);
       final recognized = await recognizer.processImage(inputImage);
-      return recognized.text;
+      final positionedLines = <OcrTextLine>[
+        for (final block in recognized.blocks)
+          for (final line in block.lines)
+            OcrTextLine(
+              text: line.text,
+              left: line.boundingBox.left,
+              top: line.boundingBox.top,
+              right: line.boundingBox.right,
+              bottom: line.boundingBox.bottom,
+              angleDegrees: line.angle,
+            ),
+      ];
+      if (positionedLines.isEmpty) {
+        return recognized.text;
+      }
+      return reconstructReceiptLines(positionedLines);
     } finally {
       await recognizer.close();
     }

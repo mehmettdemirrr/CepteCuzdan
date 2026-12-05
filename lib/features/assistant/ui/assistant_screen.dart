@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../app/shell.dart';
+import '../../../core/format/money.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/enums.dart';
+import '../../../core/ui/responsive.dart';
 import '../../transactions/category_provider.dart';
 import '../services/ocr/ocr_service.dart';
 import '../state/assistant_controller.dart';
@@ -57,6 +61,8 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
     final selected = await showModalBottomSheet<ReceiptImageSource>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -140,7 +146,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         bottom: false,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 840),
+            constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
             // Gövdenin gerçek yüksekliği: yatay ekran + büyük yazıda hata
             // bandı bu yüksekliğe göre sınırlanır (bant kendi içinde kayar).
             child: LayoutBuilder(
@@ -190,7 +196,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                                 pending: pending,
                                 isSaving: controller.isSavingDraft,
                                 saveErrorMessage: controller.saveErrorMessage,
-                                currencyStyle: controller.currencyStyle,
+                                currencyStyle:
+                                    context.watch<CurrencyStyle?>() ??
+                                    controller.currencyStyle,
                                 onSave: _handleSavePendingDraft,
                                 onEdit: _handleEditPendingDraft,
                                 onCancel: controller.clearPendingDraft,
@@ -247,7 +255,9 @@ class _EmptyAssistantView extends StatelessWidget {
       builder: (context, constraints) => SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight - 40),
+          constraints: BoxConstraints(
+            minHeight: math.max(0.0, constraints.maxHeight - 40),
+          ),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -297,6 +307,7 @@ class _MessageBubble extends StatelessWidget {
       child: Align(
         alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
         child: Semantics(
+          container: true,
           label: '$rolePrefix: ${message.content}',
           excludeSemantics: true,
           child: ConstrainedBox(
@@ -412,10 +423,18 @@ class _ErrorBanner extends StatelessWidget {
                     children: [
                       if (canRetry)
                         TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.onErrorContainer,
+                            minimumSize: const Size(48, 48),
+                          ),
                           onPressed: onRetry,
                           child: const Text('Tekrar dene'),
                         ),
                       TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.onErrorContainer,
+                          minimumSize: const Size(48, 48),
+                        ),
                         onPressed: onManualAdd,
                         child: const Text('Manuel ekle'),
                       ),
@@ -463,14 +482,23 @@ class _VoiceListeningBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 partialText.isEmpty
-                    ? 'Dinleniyor… Türkçe konuşabilirsiniz.'
+                    ? 'Dinleniyor… Bitince "Bitir"e dokunun.'
                     : partialText,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onPrimaryContainer,
                 ),
               ),
             ),
-            TextButton(onPressed: onStop, child: const Text('Bitir')),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.onPrimaryContainer,
+                minimumSize: const Size(48, 48),
+              ),
+              onPressed: onStop,
+              child: const Text('Bitir'),
+            ),
             IconButton(
               tooltip: 'Dinlemeyi iptal et',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -552,11 +580,10 @@ class _InputBar extends StatelessWidget {
                     hintText: 'Harcama veya gelir yazın…',
                     // Dar alanda (yatay + büyük yazı) ipucu tek satırda kalsın.
                     hintMaxLines: 1,
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                    constraints: BoxConstraints(minHeight: 48),
                     contentPadding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
+                      horizontal: 14,
+                      vertical: 12,
                     ),
                   ),
                 ),

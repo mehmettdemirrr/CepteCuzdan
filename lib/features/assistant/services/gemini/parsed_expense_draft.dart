@@ -10,27 +10,32 @@ class ParsedReceiptItem {
     required this.name,
     this.quantity = 1.0,
     required this.priceTl,
+    this.discountTl,
   });
 
   final String name;
   final double quantity;
 
-  /// Satır toplamı (TL).
+  /// İndirim düşülmüş net satır toplamı (TL).
   final double priceTl;
+
+  /// Varsa bu kaleme uygulanan indirim tutarı (TL, pozitif).
+  final double? discountTl;
 
   @override
   bool operator ==(Object other) =>
       other is ParsedReceiptItem &&
       other.name == name &&
       other.quantity == quantity &&
-      other.priceTl == priceTl;
+      other.priceTl == priceTl &&
+      other.discountTl == discountTl;
 
   @override
-  int get hashCode => Object.hash(name, quantity, priceTl);
+  int get hashCode => Object.hash(name, quantity, priceTl, discountTl);
 
   @override
   String toString() =>
-      'ParsedReceiptItem(name: $name, quantity: $quantity, priceTl: $priceTl)';
+      'ParsedReceiptItem(name: $name, quantity: $quantity, priceTl: $priceTl, discountTl: $discountTl)';
 }
 
 /// Gemini çıktısından doğrulanmış, bellek içi gelir/gider taslağı.

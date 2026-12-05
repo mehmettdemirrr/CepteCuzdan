@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import '../../../../core/format/dates.dart';
+import '../../../../core/format/money.dart';
 import '../../../../core/format/text.dart';
 import '../../../../core/models/default_categories.dart';
 import '../../../../core/models/enums.dart';
+import 'expense_draft_prompt.dart';
 import 'parsed_expense_draft.dart';
 
 final _isoDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -11,6 +13,12 @@ final _digitsOnly = RegExp(r'^\d+$');
 final _trGrouped = RegExp(r'^\d{1,3}(\.\d{3})+$');
 final _enGrouped = RegExp(r'^\d{1,3}(,\d{3})+$');
 final _maxAmountTl = 999999999999.99;
+
+/// Model yanıtındaki metin ve dizi alanları için üst güvenlik sınırları.
+const int maxParsedMerchantLength = 120;
+const int maxParsedItemNameLength = 120;
+const int maxParsedReceiptItems = 100;
+const double maxParsedItemQuantity = 10000.0;
 
 /// Gemini ham metin yanıtını çözümler ve sıkı istemci doğrulamasından geçirir.
 /// Ağ/servis çağrısından bağımsız saf fonksiyondur.
@@ -115,7 +123,12 @@ ExpenseDraftResult validateDraftMap({
     );
   }
 
-  final merchant = _parseOptionalString(map['merchant']);
+  final merchant = _normalizeMerchant(
+    _parseOptionalString(
+      map['merchant'],
+      maxLength: maxParsedMerchantLength,
+    ),
+  );
   final normalizedToday = DateTime(today.year, today.month, today.day);
   final (date, usedDefaultDate) = _parseDate(map['date'], normalizedToday);
 
@@ -171,6 +184,7 @@ double? parsePositiveTlAmount(Object? raw) {
 
   if (value == null || value.isNaN || value.isInfinite) return null;
   if (value <= 0 || value > _maxAmountTl) return null;
+  if (tlToKurus(value) <= 0) return null;
   return value;
 }
 
@@ -260,10 +274,31 @@ TxType? _parseType(Object? raw) {
   return null;
 }
 
-String? _parseOptionalString(Object? raw) {
+String? _parseOptionalString(Object? raw, {int? maxLength}) {
   if (raw is! String) return null;
   final trimmed = raw.trim();
-  return trimmed.isEmpty ? null : trimmed;
+  if (trimmed.isEmpty) return null;
+  if (maxLength != null) {
+    return truncateGraphemes(trimmed, maxLength);
+  }
+  return trimmed;
+}
+
+/// Bilinen zincir market fişlerinde OCR/model marka ön ekini düşürdüyse düzeltir
+/// (ör. `YENI MAGAZACILIK A.S.` -> `A101 Yeni Mağazacılık A.Ş.`).
+String? _normalizeMerchant(String? merchant) {
+  if (merchant == null) return null;
+  final ascii = foldTr(merchant)
+      .replaceAll('ğ', 'g')
+      .replaceAll('ı', 'i')
+      .replaceAll('ç', 'c')
+      .replaceAll('ş', 's')
+      .replaceAll('ö', 'o')
+      .replaceAll('ü', 'u');
+  if (ascii.contains('yeni magazacilik') && !ascii.contains('a101')) {
+    return 'A101 Yeni Mağazacılık A.Ş.';
+  }
+  return merchant;
 }
 
 (DateTime, bool) _parseDate(Object? raw, DateTime normalizedToday) {
@@ -306,6 +341,16 @@ String? _parseOptionalString(Object? raw) {
         return (name, false);
       }
     }
+    // Prompt'a giderken 60 karakterde kısaltılan / temizlenen kategori adı
+    // modelden kısa haliyle dönerse orijinal tam kategori adına geri eşle.
+    final sanitizedCandidate = foldTr(sanitizePromptCategoryName(candidate));
+    if (sanitizedCandidate.isNotEmpty) {
+      for (final name in allowedCategories) {
+        if (foldTr(sanitizePromptCategoryName(name)) == sanitizedCandidate) {
+          return (name, false);
+        }
+      }
+    }
   }
 
   final fallbackFolded = foldTr(fallbackCategoryName);
@@ -317,18 +362,41 @@ String? _parseOptionalString(Object? raw) {
   return (fallbackCategoryName, true);
 }
 
+double? _parsePositiveQuantity(Object? raw) {
+  double? value;
+  if (raw is num) {
+    value = raw.toDouble();
+  } else if (raw is String) {
+    value = _parseTlString(raw);
+  }
+  if (value == null || value.isNaN || value.isInfinite || value <= 0) {
+    return null;
+  }
+  return value > maxParsedItemQuantity ? maxParsedItemQuantity : value;
+}
+
 List<ParsedReceiptItem> _parseItems(Object? rawItems) {
   if (rawItems is! List) return const [];
   final result = <ParsedReceiptItem>[];
   for (final entry in rawItems) {
+    if (result.length >= maxParsedReceiptItems) break;
     if (entry is! Map) continue;
-    final name = _parseOptionalString(entry['name']);
+    final name = _parseOptionalString(
+      entry['name'],
+      maxLength: maxParsedItemNameLength,
+    );
     if (name == null) continue;
     final priceTl = parsePositiveTlAmount(entry['price']);
     if (priceTl == null) continue;
-    final quantity = parsePositiveTlAmount(entry['quantity']) ?? 1.0;
+    final quantity = _parsePositiveQuantity(entry['quantity']) ?? 1.0;
+    final discountTl = parsePositiveTlAmount(entry['discount']);
     result.add(
-      ParsedReceiptItem(name: name, quantity: quantity, priceTl: priceTl),
+      ParsedReceiptItem(
+        name: name,
+        quantity: quantity,
+        priceTl: priceTl,
+        discountTl: discountTl,
+      ),
     );
   }
   return List.unmodifiable(result);
