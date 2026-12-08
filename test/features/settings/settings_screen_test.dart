@@ -96,6 +96,35 @@ void main() {
       expect(find.text('Bütçe kaydedildi'), findsOneWidget);
     });
 
+    testWidgets('kaydedince Ayarlar ekranına dönülür', (t) async {
+      final d = TestDeps();
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bütçe limitleri'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsOneWidget);
+
+      await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+      await t.tap(find.text('Kaydet'));
+      await t.pumpAndSettle();
+
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.text('Bütçe kaydedildi'), findsOneWidget);
+      expect(await d.budgets.forMonth(thisMonth), hasLength(1));
+    });
+
+    testWidgets('geçersiz tutarda ekranda kalınır', (t) async {
+      await pumpApp(t, const SettingsScreen(), deps: TestDeps());
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bütçe limitleri'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('budget-overall')), 'abc');
+      await t.tap(find.text('Kaydet'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsOneWidget);
+    });
+
     testWidgets('mevcut limit alana yazılır, alan boşaltılınca silinir', (
       t,
     ) async {
