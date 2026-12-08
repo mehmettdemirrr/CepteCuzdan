@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart' show StringCharacters;
 
 import '../../../../core/format/dates.dart';
 import '../../../../core/models/enums.dart';
+import 'sensitive_data_masker.dart';
 
 /// Gemini istemine gönderilecek ham metin için üst karakter sınırı.
 /// Aşırı uzun yapıştırma veya gürültülü OCR çıktılarında kota tüketimini sınırlar.
@@ -24,9 +25,11 @@ String truncateGraphemes(String input, int maxCharacters) {
   return chars.take(maxCharacters).toString().trimRight();
 }
 
-/// Kullanıcı/fiş metnindeki sınır etiketi kaçışlarını temizler ve uzunluğu sınırlar.
+/// Kullanıcı/fiş metnindeki hassas kart/kimlik/IBAN numaralarını maskeler,
+/// sınır etiketi kaçışlarını temizler ve uzunluğu sınırlar.
 String sanitizeDraftUserInput(String rawText) {
-  final stripped = rawText.replaceAll(_userInputTagPattern, '').trim();
+  final masked = maskSensitiveData(rawText);
+  final stripped = masked.replaceAll(_userInputTagPattern, '').trim();
   return truncateGraphemes(stripped, maxExpenseDraftInputLength);
 }
 
