@@ -3,6 +3,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 /// Yerel bildirim gösterme arabirimi (testlerde sahtesi kullanılır).
 abstract class AlertNotifier {
   Future<void> init();
+
+  /// Gösterilmiş bildirimlerin tümünü kaldırır.
+  Future<void> cancelAll();
+
   Future<void> show({
     required int id,
     required String title,
@@ -39,6 +43,9 @@ class LocalAlertNotifier implements AlertNotifier {
       ),
     );
   }
+
+  @override
+  Future<void> cancelAll() => _plugin.cancelAll();
 
   /// İzin penceresini açar. İlk kare çizildikten sonra çağrılmalı.
   Future<void> requestPermission() async {

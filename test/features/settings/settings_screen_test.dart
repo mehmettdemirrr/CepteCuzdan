@@ -79,6 +79,56 @@ void main() {
     });
   });
 
+  group('Verileri sıfırla', () {
+    Future<void> confirmReset(WidgetTester t) async {
+      await t.scrollUntilVisible(find.text('Verileri sıfırla'), 100);
+      await t.tap(find.text('Verileri sıfırla'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('gösterilmiş bütçe bildirimlerini de kaldırır', (t) async {
+      final d = TestDeps();
+      await d.notifier.show(id: 2, title: 'Bütçe aşıldı', body: 'x');
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await confirmReset(t);
+      await t.tap(find.text('Sıfırla'));
+      await t.pumpAndSettle();
+      expect(d.notifier.shown, isEmpty);
+      expect(find.text('Veriler sıfırlandı'), findsOneWidget);
+    });
+
+    testWidgets('bildirim kaldırılamazsa sıfırlama yine tamamlanır', (t) async {
+      final d = TestDeps()..notifier.failCancel = true;
+      await d.txs.add(tx(5000));
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await confirmReset(t);
+      await t.tap(find.text('Sıfırla'));
+      await t.pumpAndSettle();
+      expect(d.txs.records, isEmpty);
+      expect(find.text('Veriler sıfırlandı'), findsOneWidget);
+    });
+
+    testWidgets('onay, silinecek her şeyi söyler', (t) async {
+      await pumpApp(t, const SettingsScreen(), deps: TestDeps());
+      await confirmReset(t);
+      final dialog = find.byType(AlertDialog);
+      for (final part in [
+        'işlemler',
+        'düzenli işlemler',
+        'bütçeler',
+        'eklediğin kategoriler',
+        'fiş fotoğrafları',
+        'sohbet geçmişi',
+      ]) {
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining(part)),
+          findsOneWidget,
+          reason: part,
+        );
+      }
+    });
+  });
+
   group('Bütçe limitleri', () {
     testWidgets('genel bütçe ve kategori limiti kaydedilir', (t) async {
       final d = TestDeps();

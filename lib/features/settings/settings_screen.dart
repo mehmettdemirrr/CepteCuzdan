@@ -23,7 +23,8 @@ class SettingsScreen extends StatelessWidget {
       builder: (d) => AlertDialog(
         title: const Text('Veriler sıfırlansın mı?'),
         content: const Text(
-          'Tüm işlemler, bütçeler ve sohbet geçmişi silinecek. '
+          'Tüm işlemler, düzenli işlemler, bütçeler, eklediğin kategoriler, '
+          'fiş fotoğrafları ve sohbet geçmişi silinecek. '
           'Bu işlem geri alınamaz.',
         ),
         actions: [
@@ -206,7 +207,7 @@ class SettingsScreen extends StatelessWidget {
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                       subtitle: const Text(
-                        'İşlemler, bütçeler ve sohbet geçmişi silinir',
+                        'İşlemler, bütçeler ve diğer tüm verilerin silinir',
                       ),
                       onTap: () => _reset(context),
                     ),
