@@ -44,10 +44,17 @@ class _Ocr implements TextOcrEngine {
       'MİGROS\nTOPLAM 320,00';
 }
 
-/// Gerçek depoyu taklit eder: dosyaları bir kümede tutar.
+/// Gerçek depoyu taklit eder: dosyaları bir kümede tutar ve eşzamanlılık
+/// gözlemlerini kaydeder.
 class _Storage implements ReceiptImageStorage {
   final Set<String> files = {};
   int _n = 0;
+  Completer<void>? deleteOrphanGate;
+  Completer<void>? deleteAllGate;
+  int _activeDeleteOrphans = 0;
+  int maxConcurrentDeleteOrphans = 0;
+  int deleteOrphanCallsDuringDeleteAll = 0;
+  bool _inDeleteAll = false;
 
   @override
   Future<String> copyToPermanentStorage(String sourcePath) async {
@@ -60,11 +67,36 @@ class _Storage implements ReceiptImageStorage {
   Future<void> deleteReceipt(String path) async => files.remove(path);
 
   @override
-  Future<void> deleteAllReceipts() async => files.clear();
+  Future<void> deleteAllReceipts() async {
+    _inDeleteAll = true;
+    try {
+      final gate = deleteAllGate;
+      if (gate != null && !gate.isCompleted) {
+        await gate.future;
+      }
+      files.clear();
+    } finally {
+      _inDeleteAll = false;
+    }
+  }
 
   @override
-  Future<void> deleteOrphanReceipts(Set<String> activePaths) async =>
+  Future<void> deleteOrphanReceipts(Set<String> activePaths) async {
+    if (_inDeleteAll) deleteOrphanCallsDuringDeleteAll++;
+    _activeDeleteOrphans++;
+    if (_activeDeleteOrphans > maxConcurrentDeleteOrphans) {
+      maxConcurrentDeleteOrphans = _activeDeleteOrphans;
+    }
+    try {
+      final gate = deleteOrphanGate;
+      if (gate != null && !gate.isCompleted) {
+        await gate.future;
+      }
       files.removeWhere((f) => !activePaths.contains(f));
+    } finally {
+      _activeDeleteOrphans--;
+    }
+  }
 }
 
 void main() {
@@ -199,4 +231,304 @@ void main() {
     expect(storage.files, isEmpty);
     expect(await repos.chats.all(), isEmpty);
   });
+
+  test('yetim temizliği sürerken yeni fiş taraması başlarsa yeni fiş görseli silinmez', () async {
+    storage.files.add('/app/receipts/eski.jpg');
+    storage.deleteOrphanGate = Completer<void>();
+
+    // Arka planda yetim temizliğini başlat ve kapıda beklet.
+    txs.markChanged();
+    await pumpEventQueue();
+
+    // Temizlik henüz bitmeden kullanıcı yeni fiş tarar.
+    final scan = controller.scanReceipt(ReceiptImageSource.camera);
+    await pumpEventQueue();
+
+    // Eski temizlik tamamlansın, ardından Gemini yanıtı gelsin.
+    storage.deleteOrphanGate!.complete();
+    await pumpEventQueue();
+    gemini.gate.complete();
+    await scan;
+
+    expect(controller.pendingDraft, isNotNull);
+    final newPath = controller.pendingDraft!.receiptPath!;
+    expect(storage.files, contains(newPath));
+    expect(storage.files, isNot(contains('/app/receipts/eski.jpg')));
+  });
+
+  test('kaydedilmiş onay kartı hâlâ açıkken işlem İşlemlerden silinirse fiş fotoğrafı temizlenir', () async {
+    gemini.gate.complete();
+    await controller.scanReceipt(ReceiptImageSource.gallery);
+    expect(await controller.confirmAndSavePendingDraft(), isTrue);
+    final savedPath = controller.pendingDraft!.receiptPath!;
+    expect(controller.pendingDraft!.isSaved, isTrue);
+    expect(storage.files, contains(savedPath));
+
+    final txId = (await repos.txs.query()).single.id!;
+    await txs.delete(txId);
+    await pumpEventQueue();
+
+    expect(storage.files, isNot(contains(savedPath)));
+  });
+
+  test('veri sıfırlama ardından hemen markChanged gelince deleteAllReceipts ile deleteOrphanReceipts çakışmaz', () async {
+    storage.files.add('/app/receipts/a.jpg');
+    storage.deleteAllGate = Completer<void>();
+
+    await repos.reset();
+    resets.value++;
+    // SettingsScreen._reset() sıfırlamanın hemen ardından markChanged() çağırır.
+    txs.markChanged();
+    await pumpEventQueue();
+
+    storage.deleteAllGate!.complete();
+    await pumpEventQueue();
+
+    expect(storage.deleteOrphanCallsDuringDeleteAll, 0);
+    expect(storage.files, isEmpty);
+  });
+
+  test('art arda iki işlem silindiğinde yetim temizliği üst üste binmez ve iki fiş de silinir', () async {
+    storage.files.addAll(['/app/receipts/f1.jpg', '/app/receipts/f2.jpg']);
+    final id1 = await txs.add(
+      TransactionRecord(
+        type: TxType.expense,
+        amount: 1000,
+        categoryId: 1,
+        date: DateTime(2026, 11, 20),
+        source: TxSource.receipt,
+        receiptPath: '/app/receipts/f1.jpg',
+        createdAt: DateTime(2026, 11, 20),
+      ),
+    );
+    final id2 = await txs.add(
+      TransactionRecord(
+        type: TxType.expense,
+        amount: 2000,
+        categoryId: 1,
+        date: DateTime(2026, 11, 21),
+        source: TxSource.receipt,
+        receiptPath: '/app/receipts/f2.jpg',
+        createdAt: DateTime(2026, 11, 21),
+      ),
+    );
+    await pumpEventQueue();
+
+    storage.deleteOrphanGate = Completer<void>();
+    final d1 = txs.delete(id1);
+    final d2 = txs.delete(id2);
+    await pumpEventQueue();
+
+    storage.deleteOrphanGate!.complete();
+    await Future.wait([d1, d2]);
+    await pumpEventQueue();
+
+    expect(storage.maxConcurrentDeleteOrphans, 1);
+    expect(storage.files, isEmpty);
+  });
+
+  test('asistan meşgulken başka sekmeden işlem silinirse meşguliyet bitince yetim fiş temizlenir', () async {
+    storage.files.add('/app/receipts/busy.jpg');
+    final id = await txs.add(
+      TransactionRecord(
+        type: TxType.expense,
+        amount: 3000,
+        categoryId: 1,
+        date: DateTime(2026, 11, 22),
+        source: TxSource.receipt,
+        receiptPath: '/app/receipts/busy.jpg',
+        createdAt: DateTime(2026, 11, 22),
+      ),
+    );
+    await pumpEventQueue();
+
+    final send = controller.sendText('Kahve 90 TL');
+    await pumpEventQueue();
+    expect(controller.isBusy, isTrue);
+
+    await txs.delete(id);
+    await pumpEventQueue();
+
+    gemini.gate.complete();
+    await send;
+    await pumpEventQueue();
+
+    expect(storage.files, isNot(contains('/app/receipts/busy.jpg')));
+  });
+
+  test('taslak kaydedilirken clearPendingDraft veya yeni mesaj fiş fotoğrafını silemez', () async {
+    gemini.gate.complete();
+    await controller.scanReceipt(ReceiptImageSource.camera);
+    final path = controller.pendingDraft!.receiptPath!;
+    expect(storage.files, contains(path));
+
+    final saveFuture = controller.confirmAndSavePendingDraft();
+    // Kayıt bitmeden iptal veya yeni mesaj çağrısı gelirse yoksayılmalı.
+    await controller.clearPendingDraft();
+    await controller.sendText('Kahve 50 TL');
+    final saved = await saveFuture;
+    await pumpEventQueue();
+
+    expect(saved, isTrue);
+    expect(storage.files, contains(path));
+  });
+
+  test(
+    'yetim temizliği sürerken yeni fiş taraması başlarsa yeni fiş görseli silinmez',
+    () async {
+      storage.files.add('/app/receipts/eski.jpg');
+      storage.deleteOrphanGate = Completer<void>();
+
+      // Arka planda yetim temizliğini başlat ve kapıda beklet.
+      txs.markChanged();
+      await pumpEventQueue();
+
+      // Temizlik henüz bitmeden kullanıcı yeni fiş tarar.
+      final scan = controller.scanReceipt(ReceiptImageSource.camera);
+      await pumpEventQueue();
+
+      // Eski temizlik tamamlansın, ardından Gemini yanıtı gelsin.
+      storage.deleteOrphanGate!.complete();
+      await pumpEventQueue();
+      gemini.gate.complete();
+      await scan;
+
+      expect(controller.pendingDraft, isNotNull);
+      final newPath = controller.pendingDraft!.receiptPath!;
+      expect(storage.files, contains(newPath));
+      expect(storage.files, isNot(contains('/app/receipts/eski.jpg')));
+    },
+  );
+
+  test(
+    'kaydedilmiş onay kartı hâlâ açıkken işlem İşlemlerden silinirse fiş fotoğrafı temizlenir',
+    () async {
+      gemini.gate.complete();
+      await controller.scanReceipt(ReceiptImageSource.gallery);
+      expect(await controller.confirmAndSavePendingDraft(), isTrue);
+      final savedPath = controller.pendingDraft!.receiptPath!;
+      expect(controller.pendingDraft!.isSaved, isTrue);
+      expect(storage.files, contains(savedPath));
+
+      final txId = (await repos.txs.query()).single.id!;
+      await txs.delete(txId);
+      await pumpEventQueue();
+
+      expect(storage.files, isNot(contains(savedPath)));
+    },
+  );
+
+  test(
+    'veri sıfırlama ardından hemen markChanged gelince deleteAllReceipts ile deleteOrphanReceipts çakışmaz',
+    () async {
+      storage.files.add('/app/receipts/a.jpg');
+      storage.deleteAllGate = Completer<void>();
+
+      await repos.reset();
+      resets.value++;
+      // SettingsScreen._reset() sıfırlamanın hemen ardından markChanged() çağırır.
+      txs.markChanged();
+      await pumpEventQueue();
+
+      storage.deleteAllGate!.complete();
+      await pumpEventQueue();
+
+      expect(storage.deleteOrphanCallsDuringDeleteAll, 0);
+      expect(storage.files, isEmpty);
+    },
+  );
+
+  test(
+    'art arda iki işlem silindiğinde yetim temizliği üst üste binmez ve iki fiş de silinir',
+    () async {
+      storage.files.addAll(['/app/receipts/f1.jpg', '/app/receipts/f2.jpg']);
+      final id1 = await txs.add(
+        TransactionRecord(
+          type: TxType.expense,
+          amount: 1000,
+          categoryId: 1,
+          date: DateTime(2026, 11, 20),
+          source: TxSource.receipt,
+          receiptPath: '/app/receipts/f1.jpg',
+          createdAt: DateTime(2026, 11, 20),
+        ),
+      );
+      final id2 = await txs.add(
+        TransactionRecord(
+          type: TxType.expense,
+          amount: 2000,
+          categoryId: 1,
+          date: DateTime(2026, 11, 21),
+          source: TxSource.receipt,
+          receiptPath: '/app/receipts/f2.jpg',
+          createdAt: DateTime(2026, 11, 21),
+        ),
+      );
+      await pumpEventQueue();
+
+      storage.deleteOrphanGate = Completer<void>();
+      final d1 = txs.delete(id1);
+      final d2 = txs.delete(id2);
+      await pumpEventQueue();
+
+      storage.deleteOrphanGate!.complete();
+      await Future.wait([d1, d2]);
+      await pumpEventQueue();
+
+      expect(storage.maxConcurrentDeleteOrphans, 1);
+      expect(storage.files, isEmpty);
+    },
+  );
+
+  test(
+    'asistan meşgulken başka sekmeden işlem silinirse meşguliyet bitince yetim fiş temizlenir',
+    () async {
+      storage.files.add('/app/receipts/busy.jpg');
+      final id = await txs.add(
+        TransactionRecord(
+          type: TxType.expense,
+          amount: 3000,
+          categoryId: 1,
+          date: DateTime(2026, 11, 22),
+          source: TxSource.receipt,
+          receiptPath: '/app/receipts/busy.jpg',
+          createdAt: DateTime(2026, 11, 22),
+        ),
+      );
+      await pumpEventQueue();
+
+      final send = controller.sendText('Kahve 90 TL');
+      await pumpEventQueue();
+      expect(controller.isBusy, isTrue);
+
+      await txs.delete(id);
+      await pumpEventQueue();
+
+      gemini.gate.complete();
+      await send;
+      await pumpEventQueue();
+
+      expect(storage.files, isNot(contains('/app/receipts/busy.jpg')));
+    },
+  );
+
+  test(
+    'taslak kaydedilirken clearPendingDraft veya yeni mesaj fiş fotoğrafını silemez',
+    () async {
+      gemini.gate.complete();
+      await controller.scanReceipt(ReceiptImageSource.camera);
+      final path = controller.pendingDraft!.receiptPath!;
+      expect(storage.files, contains(path));
+
+      final saveFuture = controller.confirmAndSavePendingDraft();
+      // Kayıt bitmeden iptal veya yeni mesaj çağrısı gelirse yoksayılmalı.
+      await controller.clearPendingDraft();
+      await controller.sendText('Kahve 50 TL');
+      final saved = await saveFuture;
+      await pumpEventQueue();
+
+      expect(saved, isTrue);
+      expect(storage.files, contains(path));
+    },
+  );
 }

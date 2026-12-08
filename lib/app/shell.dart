@@ -21,6 +21,12 @@ class AppShell extends StatefulWidget {
     context.findAncestorStateOfType<_AppShellState>()?._select(index);
   }
 
+  /// İçinde bulunulan sekmenin şu an görünür olup olmadığını döner.
+  /// [AppShell] dışında çağrılırsa `true` kabul edilir.
+  static bool isTabActive(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_AppShellTab>()?.isActive ??
+      true;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -47,7 +53,10 @@ class _AppShellState extends State<AppShell> {
     final pages = IndexedStack(
       key: _pagesKey,
       index: _index,
-      children: widget.pages,
+      children: [
+        for (var i = 0; i < widget.pages.length; i++)
+          _AppShellTab(isActive: i == _index, child: widget.pages[i]),
+      ],
     );
 
     if (!isWide(context)) {
@@ -93,6 +102,16 @@ class _AppShellState extends State<AppShell> {
       ),
     );
   }
+}
+
+class _AppShellTab extends InheritedWidget {
+  const _AppShellTab({required this.isActive, required super.child});
+
+  final bool isActive;
+
+  @override
+  bool updateShouldNotify(_AppShellTab oldWidget) =>
+      isActive != oldWidget.isActive;
 }
 
 /// Kısa ekranda (yatay + büyük yazı) öğeler sığmazsa kayan [NavigationRail].

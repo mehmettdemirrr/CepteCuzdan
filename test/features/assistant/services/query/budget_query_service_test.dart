@@ -130,6 +130,35 @@ void main() {
       );
     });
 
+    test('selamlama, yardım ve genel soruları bütçe sorusu saymaz', () {
+      expect(
+        BudgetQueryService.isBudgetQuestion('Merhaba, ne yapabilirsin?'),
+        isFalse,
+      );
+      expect(BudgetQueryService.isBudgetQuestion('Ne yapabilirsin?'), isFalse);
+      expect(BudgetQueryService.isBudgetQuestion('Nasılsın?'), isFalse);
+      expect(BudgetQueryService.isBudgetQuestion('Sen kimsin?'), isFalse);
+      expect(BudgetQueryService.isBudgetQuestion('Nasıl kullanılır?'), isFalse);
+      expect(BudgetQueryService.isBudgetQuestion('Bugün hava nasıl?'), isFalse);
+      expect(
+        BudgetQueryService.isBudgetQuestion('Yardım eder misin?'),
+        isFalse,
+      );
+    });
+
+    test(
+      'selamlama ile başlayan gerçek bütçe sorusu yine yerelde yanıtlanır',
+      () async {
+        final answer = await service.tryAnswer(
+          'Selam, bu ay markete ne kadar harcadım?',
+          now: now,
+        );
+        expect(answer, isNotNull);
+        expect(answer, contains('Market'));
+        expect(answer, contains('200,50'));
+      },
+    );
+
     test(
       'bu ay markete ne kadar harcadım sorusunu yerelde doğru hesaplar',
       () async {

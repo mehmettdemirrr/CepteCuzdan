@@ -41,6 +41,30 @@ class BudgetQueryService {
 
   static const _summaryCues = ['ozet', 'bakiye', 'durum', 'butce', 'kaldi'];
   static const _incomeCues = ['gelir', 'maas', 'kazan'];
+  static const _financeCues = [
+    'ne kadar',
+    'kac lira',
+    'kac tl',
+    'ne harcadim',
+    'neler harcadim',
+    'harca',
+    'gider',
+    'gelir',
+    'maas',
+    'kazan',
+    'ode',
+    'tutar',
+    'para',
+    'lira',
+    'toplam',
+    'ozet',
+    'bakiye',
+    'butce',
+    'kaldi',
+    'durumum',
+    'limit',
+  ];
+  static final _tlWord = RegExp(r'\btl\b');
 
   static String _normalize(String s) =>
       foldTr(s)
@@ -60,6 +84,12 @@ class BudgetQueryService {
     final hasQuestionCue =
         trimmed.contains('?') || _questionCues.any(folded.contains);
     if (!hasQuestionCue) return false;
+
+    // Salt soru işareti ya da "nasıl/nedir" gibi genel kalıplar ("Merhaba, ne
+    // yapabilirsin?", "Bugün hava nasıl?") finans/bütçe bağlamı taşımaz.
+    final hasFinanceCue =
+        _financeCues.any(folded.contains) || _tlWord.hasMatch(folded);
+    if (!hasFinanceCue) return false;
 
     // Soru işareti ve açık soru kalıbı yokken metinde somut tutar/rakam varsa
     // (örn. "Markete toplam 450 TL harcadım") bu bir işlem kaydıdır, soru değil.

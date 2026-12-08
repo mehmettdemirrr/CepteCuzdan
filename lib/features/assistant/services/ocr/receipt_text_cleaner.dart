@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import '../gemini/sensitive_data_masker.dart';
+
 /// OCR motorundan gelen tek bir metin satırı ve görseldeki konumu.
 class OcrTextLine {
   const OcrTextLine({
@@ -46,22 +48,23 @@ String reconstructReceiptLines(List<OcrTextLine> lines) {
   final cosA = useRotation ? math.cos(rad) : 1.0;
   final sinA = useRotation ? math.sin(rad) : 0.0;
 
-  final projected = [
-    for (final line in valid)
-      _ProjectedLine(
-        text: line.text.trim(),
-        x: useRotation
-            ? line.centerX * cosA + line.centerY * sinA
-            : line.left,
-        y: useRotation
-            ? -line.centerX * sinA + line.centerY * cosA
-            : line.centerY,
-        height: line.height > 0 ? line.height : 12.0,
-      ),
-  ]..sort((a, b) {
-    final dy = a.y.compareTo(b.y);
-    return dy != 0 ? dy : a.x.compareTo(b.x);
-  });
+  final projected =
+      [
+        for (final line in valid)
+          _ProjectedLine(
+            text: line.text.trim(),
+            x: useRotation
+                ? line.centerX * cosA + line.centerY * sinA
+                : line.left,
+            y: useRotation
+                ? -line.centerX * sinA + line.centerY * cosA
+                : line.centerY,
+            height: line.height > 0 ? line.height : 12.0,
+          ),
+      ]..sort((a, b) {
+        final dy = a.y.compareTo(b.y);
+        return dy != 0 ? dy : a.x.compareTo(b.x);
+      });
 
   final rows = <_OcrRow>[];
   for (final item in projected) {
@@ -123,9 +126,9 @@ class _OcrRow {
   }
 }
 
-/// Ham OCR çıktısını Gemini'ye göndermeden önce temizler.
-/// Gereksiz boşlukları, yalnızca ayırıcı çizgilerden oluşan satırları ve
-/// ardışık yinelenen satırları kaldırır.
+/// Ham OCR çıktısını Gemini'ye göndermeden önce temizler ve kart/kimlik/IBAN
+/// numaralarını maskeler. Gereksiz boşlukları, yalnızca ayırıcı çizgilerden
+/// oluşan satırları ve ardışık yinelenen satırları kaldırır.
 String cleanReceiptText(String rawText) {
   final normalized = rawText.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   final lines = normalized.split('\n');
@@ -136,17 +139,19 @@ String cleanReceiptText(String rawText) {
     if (collapsed.isEmpty) continue;
     // Yalnızca ayırıcı / noktalama karakterlerinden oluşan satırları ele.
     if (_isOnlyPunctuation(collapsed)) continue;
-    if (cleanedLines.isNotEmpty && cleanedLines.last == collapsed) continue;
-    cleanedLines.add(collapsed);
+    final masked = maskSensitiveData(collapsed);
+    if (cleanedLines.isNotEmpty && cleanedLines.last == masked) continue;
+    cleanedLines.add(masked);
   }
 
   return cleanedLines.join('\n');
 }
 
 /// Temizlenmiş OCR metninin Gemini'ye gönderilmeye değer olup olmadığını kontrol eder.
-/// Boş, çok kısa veya anlamsız gürültü metinlerinde `false` döner.
+/// Boş, çok kısa, yalnızca gürültü veya yalnızca maskelenmiş hassas numara
+/// içeren metinlerde `false` döner.
 bool isMeaningfulReceiptText(String cleanedText) {
-  final trimmed = cleanedText.trim();
+  final trimmed = stripSensitivePlaceholders(cleanedText).trim();
   if (trimmed.length < 8) return false;
 
   final alphaNumCount = RegExp(r'[0-9A-Za-zÇĞİÖŞÜçğıöşü]')
