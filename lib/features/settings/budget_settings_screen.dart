@@ -7,9 +7,11 @@ import '../../core/ui/responsive.dart';
 
 import '../../core/format/dates.dart';
 import '../../core/format/money.dart';
+import '../../core/models/budget.dart';
 import '../../core/models/category.dart';
 import '../../core/models/enums.dart';
 import '../../core/ui/widgets/category_avatar.dart';
+import '../../core/ui/widgets/empty_state.dart';
 import '../budget/budget_provider.dart';
 import '../transactions/category_provider.dart';
 
@@ -28,6 +30,7 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
   final _byCategory = <int, TextEditingController>{};
   late DateTime _month;
   bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
 
   static final _monthTitle = DateFormat('MMMM y', 'tr_TR');
@@ -53,15 +56,29 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
       _byCategory.putIfAbsent(categoryId, TextEditingController.new);
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final list = await context.read<BudgetProvider>().forMonth(
-      monthKey(_month),
-    );
-    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    // Okunamazsa önceki ayın değerleri bu ayınmış gibi kalmasın.
     _overall.text = '';
     for (final c in _byCategory.values) {
       c.text = '';
     }
+    _saved = _snapshot();
+    final List<Budget> list;
+    try {
+      list = await context.read<BudgetProvider>().forMonth(monthKey(_month));
+    } catch (e) {
+      debugPrint('Bütçe limitleri yüklenemedi (${e.runtimeType})');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
+      return;
+    }
+    if (!mounted) return;
     for (final b in list) {
       final text = formatKurusInput(b.limitAmount);
       if (b.categoryId == null) {
@@ -87,29 +104,38 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
     return now.entries.any((e) => (_saved[e.key] ?? '') != e.value);
   }
 
-  Future<void> _shiftMonth(int delta) async {
-    if (_dirty) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: const Text('Kaydedilmemiş değişiklikler silinsin mi?'),
-          content: const Text(
-            'Bu ayın limitlerinde yaptığın değişiklikler kaydedilmedi.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(d, false),
-              child: const Text('Vazgeç'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(d, true),
-              child: const Text('Sil ve geç'),
-            ),
-          ],
+  Future<bool> _confirmDiscard(String action) async {
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Kaydedilmemiş değişiklikler silinsin mi?'),
+        content: const Text(
+          'Bu ayın limitlerinde yaptığın değişiklikler kaydedilmedi.',
         ),
-      );
-      if (discard != true || !mounted) return;
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(d, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    );
+    return discard ?? false;
+  }
+
+  /// Geri tuşu kaydedilmemiş değişiklik yüzünden durdurulduğunda sorar.
+  Future<void> _onPopBlocked() async {
+    final navigator = Navigator.of(context);
+    if (await _confirmDiscard('Sil ve çık') && mounted) navigator.pop();
+  }
+
+  Future<void> _shiftMonth(int delta) async {
+    if (_dirty && !await _confirmDiscard('Sil ve geç')) return;
+    if (!mounted) return;
     _month = DateTime(_month.year, _month.month + delta);
     await _load();
   }
@@ -145,7 +171,8 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
     // Bildirim ortak ScaffoldMessenger'da: dönülen ekranda görünür.
     messenger.showSnackBar(const SnackBar(content: Text('Bütçe kaydedildi')));
     // Açıldığı ekrana (Ayarlar ya da Özet) döner.
-    await Navigator.of(context).maybePop(true);
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop(true);
   }
 
   String? _validate(String? v) {
@@ -158,113 +185,132 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
     final categories = context.watch<CategoryProvider>().ofType(TxType.expense);
     const amountKeyboard = TextInputType.numberWithOptions(decimal: true);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bütçe limitleri'),
-        actions: [
-          TextButton(
-            onPressed: _loading || _saving ? null : () => _save(categories),
-            child: const Text('Kaydet'),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: ContentWidth(
-          maxWidth: kMaxFormWidth,
-          child: Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Önceki ay',
-                      icon: const Icon(Icons.chevron_left),
-                      onPressed: _loading || _saving
-                          ? null
-                          : () => _shiftMonth(-1),
-                    ),
-                    Expanded(
-                      child: Text(
-                        _monthTitle.format(_month),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium,
+    return PopScope(
+      canPop: _saving || !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onPopBlocked();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Bütçe limitleri'),
+          actions: [
+            TextButton(
+              onPressed: _loading || _loadFailed || _saving
+                  ? null
+                  : () => _save(categories),
+              child: const Text('Kaydet'),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: ContentWidth(
+            maxWidth: kMaxFormWidth,
+            child: Form(
+              key: _formKey,
+              // Geri tuşu (PopScope) değişiklik olup olmadığını bilsin.
+              onChanged: () => setState(() {}),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Önceki ay',
+                        icon: const Icon(Icons.chevron_left),
+                        onPressed: _loading || _saving
+                            ? null
+                            : () => _shiftMonth(-1),
+                      ),
+                      Expanded(
+                        child: Text(
+                          _monthTitle.format(_month),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Sonraki ay',
+                        icon: const Icon(Icons.chevron_right),
+                        onPressed: _loading || _saving
+                            ? null
+                            : () => _shiftMonth(1),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.all(32),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (_loadFailed)
+                    EmptyState(
+                      icon: Icons.error_outline,
+                      message: 'Bütçe limitleri yüklenemedi',
+                      action: FilledButton(
+                        onPressed: _load,
+                        child: const Text('Tekrar dene'),
+                      ),
+                    )
+                  else ...[
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            key: const Key('budget-overall'),
+                            controller: _overall,
+                            keyboardType: amountKeyboard,
+                            decoration: const InputDecoration(
+                              labelText: 'Aylık genel bütçe',
+                              prefixText: '₺ ',
+                              helperText: 'Boş bırakırsan genel bütçe olmaz',
+                            ),
+                            validator: _validate,
+                          ),
+                        ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Sonraki ay',
-                      icon: const Icon(Icons.chevron_right),
-                      onPressed: _loading || _saving
-                          ? null
-                          : () => _shiftMonth(1),
+                    const SizedBox(height: 16),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Kategori limitleri',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          for (final c in categories)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Row(
+                                children: [
+                                  CategoryAvatar(c, size: 36),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: TextFormField(
+                                      key: Key('budget-cat-${c.id}'),
+                                      controller: _controllerFor(c.id!),
+                                      keyboardType: amountKeyboard,
+                                      decoration: InputDecoration(
+                                        labelText: c.name,
+                                        prefixText: '₺ ',
+                                        isDense: true,
+                                      ),
+                                      validator: _validate,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 8),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else ...[
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextFormField(
-                          key: const Key('budget-overall'),
-                          controller: _overall,
-                          keyboardType: amountKeyboard,
-                          decoration: const InputDecoration(
-                            labelText: 'Aylık genel bütçe',
-                            prefixText: '₺ ',
-                            helperText: 'Boş bırakırsan genel bütçe olmaz',
-                          ),
-                          validator: _validate,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Kategori limitleri',
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        for (final c in categories)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Row(
-                              children: [
-                                CategoryAvatar(c, size: 36),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: TextFormField(
-                                    key: Key('budget-cat-${c.id}'),
-                                    controller: _controllerFor(c.id!),
-                                    keyboardType: amountKeyboard,
-                                    decoration: InputDecoration(
-                                      labelText: c.name,
-                                      prefixText: '₺ ',
-                                      isDense: true,
-                                    ),
-                                    validator: _validate,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
         ),

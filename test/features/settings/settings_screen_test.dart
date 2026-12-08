@@ -1,6 +1,7 @@
 import 'package:cepte_cuzdan/core/models/budget.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
+import 'package:cepte_cuzdan/core/repositories/budget_repository.dart';
 import 'package:cepte_cuzdan/core/ui/widgets/amount_text.dart';
 import 'package:cepte_cuzdan/core/ui/widgets/app_card.dart';
 import 'package:cepte_cuzdan/features/settings/budget_settings_screen.dart';
@@ -22,6 +23,20 @@ TransactionRecord tx(int amount) => TransactionRecord(
   source: TxSource.manual,
   createdAt: now,
 );
+
+/// [fail] iken okuma hata verir.
+class _FlakyBudgets implements BudgetRepository {
+  bool fail = true;
+
+  @override
+  Future<List<Budget>> forMonth(String month) async => fail
+      ? throw StateError('okunamadı')
+      : [Budget(id: 1, month: month, limitAmount: 75000)];
+  @override
+  Future<void> upsert(Budget b) async {}
+  @override
+  Future<void> delete(int id) async {}
+}
 
 void main() {
   group('Ayarlar', () {
@@ -162,6 +177,65 @@ void main() {
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.text('Bütçe kaydedildi'), findsOneWidget);
       expect(await d.budgets.forMonth(thisMonth), hasLength(1));
+    });
+
+    Future<void> openFromSettings(WidgetTester t, TestDeps d) async {
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bütçe limitleri'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('kaydedilmemiş değişiklikle geri basınca sorar', (t) async {
+      await openFromSettings(t, TestDeps());
+      await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+      await t.pump();
+      await t.tap(find.byTooltip('Geri'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Kaydedilmemiş değişiklikler silinsin mi?'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Vazgeç'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsOneWidget);
+      expect(find.text('5000'), findsOneWidget);
+
+      // Telefonun geri tuşu da sorar.
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sil ve çık'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+
+    testWidgets('değişiklik yokken geri basınca sormaz', (t) async {
+      await openFromSettings(t, TestDeps());
+      await t.tap(find.byTooltip('Geri'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('limitler okunamazsa hata ve Tekrar dene gösterir', (t) async {
+      final flaky = _FlakyBudgets();
+      await openFromSettings(t, TestDeps(budgetsOverride: flaky));
+      expect(t.takeException(), isNull);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Bütçe limitleri yüklenemedi'), findsOneWidget);
+      // Okunamayan limitlerin üzerine boş değer yazılmasın.
+      expect(
+        t
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Kaydet'))
+            .onPressed,
+        isNull,
+      );
+
+      flaky.fail = false;
+      await t.tap(find.text('Tekrar dene'));
+      await t.pumpAndSettle();
+      expect(find.text('750,00'), findsOneWidget);
     });
 
     testWidgets('geçersiz tutarda ekranda kalınır', (t) async {
