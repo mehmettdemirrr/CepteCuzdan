@@ -57,7 +57,10 @@ class _ComparisonChart extends StatelessWidget {
                             child: Icon(
                               iconFor(c?.icon ?? ''),
                               size: 20,
-                              color: Color(c?.color ?? 0xFF9E9E9E),
+                              color: readableTone(
+                                Color(c?.color ?? 0xFF9E9E9E),
+                                theme.colorScheme.surfaceContainerLow,
+                              ),
                             ),
                           );
                         },
