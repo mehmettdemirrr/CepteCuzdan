@@ -27,9 +27,48 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final TextEditingController _inputController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   int _lastMessageCount = 0;
+  bool _isTabActive = true;
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onPause: _cancelVoiceIfActive,
+    onHide: _cancelVoiceIfActive,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = AppShell.isTabActive(context);
+    _isTabActive = active;
+    if (!active) {
+      final controller = context.read<AssistantController>();
+      if (controller.isVoiceActive) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || _isTabActive) return;
+          final current = context.read<AssistantController>();
+          if (current.isVoiceActive) {
+            current.cancelVoiceInput();
+          }
+        });
+      }
+    }
+  }
+
+  void _cancelVoiceIfActive() {
+    if (!mounted) return;
+    final controller = context.read<AssistantController>();
+    if (controller.isVoiceActive) {
+      controller.cancelVoiceInput();
+    }
+  }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();

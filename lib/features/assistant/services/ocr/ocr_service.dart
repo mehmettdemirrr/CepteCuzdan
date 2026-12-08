@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -147,6 +148,16 @@ class LocalReceiptImageStorage implements ReceiptImageStorage {
 
   final Future<Directory> Function() _documentsDirectoryProvider;
   int _counter = 0;
+  Future<void> _ioQueue = Future<void>.value();
+
+  /// `receipts/` klasörü üzerindeki tüm dosya işlemlerini sıraya sokar;
+  /// eşzamanlı silme/kopyalama/yetim temizliği çakışmalarını önler.
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final previous = _ioQueue;
+    final completer = Completer<void>();
+    _ioQueue = completer.future;
+    return previous.then((_) => action()).whenComplete(completer.complete);
+  }
 
   Future<Directory> _receiptsDir() async {
     final docs = await _documentsDirectoryProvider();
@@ -158,24 +169,29 @@ class LocalReceiptImageStorage implements ReceiptImageStorage {
   }
 
   @override
-  Future<String> copyToPermanentStorage(String sourcePath) async {
-    final sourceFile = File(sourcePath);
-    if (!await sourceFile.exists()) {
-      throw FileSystemException('Kaynak fiş dosyası bulunamadı', sourcePath);
-    }
+  Future<String> copyToPermanentStorage(String sourcePath) => _serialized(
+    () async {
+      final sourceFile = File(sourcePath);
+      if (!await sourceFile.exists()) {
+        throw FileSystemException('Kaynak fiş dosyası bulunamadı', sourcePath);
+      }
 
-    final dir = await _receiptsDir();
-    final rawExt = p.extension(sourcePath).toLowerCase();
-    final ext = _allowedExtensions.contains(rawExt) ? rawExt : '.jpg';
-    final stamp = DateTime.now().microsecondsSinceEpoch;
-    final seq = ++_counter;
-    final targetPath = p.join(dir.path, 'receipt_${stamp}_$seq$ext');
-    await sourceFile.copy(targetPath);
-    return targetPath;
-  }
+      final dir = await _receiptsDir();
+      final rawExt = p.extension(sourcePath).toLowerCase();
+      final ext = _allowedExtensions.contains(rawExt) ? rawExt : '.jpg';
+      final stamp = DateTime.now().microsecondsSinceEpoch;
+      String targetPath;
+      do {
+        final seq = ++_counter;
+        targetPath = p.join(dir.path, 'receipt_${stamp}_$seq$ext');
+      } while (await File(targetPath).exists());
+      await sourceFile.copy(targetPath);
+      return targetPath;
+    },
+  );
 
   @override
-  Future<void> deleteReceipt(String path) async {
+  Future<void> deleteReceipt(String path) => _serialized(() async {
     if (path.trim().isEmpty) return;
     final docs = await _documentsDirectoryProvider();
     final receiptsDir = Directory(p.join(docs.path, 'receipts'));
@@ -189,49 +205,64 @@ class LocalReceiptImageStorage implements ReceiptImageStorage {
     }
     final file = File(targetCanonical);
     if (!await file.exists()) return;
-    // Sembolik bağlantı kaçışına karşı çözümlenmiş yolu tekrar doğrula.
-    if (await receiptsDir.exists()) {
-      final resolvedReceipts = await receiptsDir.resolveSymbolicLinks();
-      final resolvedTarget = await file.resolveSymbolicLinks();
-      if (!p.isWithin(resolvedReceipts, resolvedTarget)) {
-        debugPrint(
-          'LocalReceiptImageStorage: receipts dizini dışına çıkan bağlantı silinmedi.',
-        );
-        return;
+    try {
+      // Sembolik bağlantı kaçışına karşı çözümlenmiş yolu tekrar doğrula.
+      if (await receiptsDir.exists()) {
+        final resolvedReceipts = await receiptsDir.resolveSymbolicLinks();
+        final resolvedTarget = await file.resolveSymbolicLinks();
+        if (!p.isWithin(resolvedReceipts, resolvedTarget)) {
+          debugPrint(
+            'LocalReceiptImageStorage: receipts dizini dışına çıkan bağlantı silinmedi.',
+          );
+          return;
+        }
       }
+      await file.delete();
+    } on PathNotFoundException {
+      return;
     }
-    await file.delete();
-  }
+  });
 
   @override
-  Future<void> deleteAllReceipts() async {
+  Future<void> deleteAllReceipts() => _serialized(() async {
     final docs = await _documentsDirectoryProvider();
     final dir = Directory(p.join(docs.path, 'receipts'));
-    if (await dir.exists()) {
+    if (!await dir.exists()) return;
+    try {
       await dir.delete(recursive: true);
+    } on PathNotFoundException {
+      return;
     }
-  }
+  });
 
   @override
-  Future<void> deleteOrphanReceipts(Set<String> activePaths) async {
+  Future<void> deleteOrphanReceipts(
+    Set<String> activePaths,
+  ) => _serialized(() async {
     final docs = await _documentsDirectoryProvider();
     final dir = Directory(p.join(docs.path, 'receipts'));
     if (!await dir.exists()) return;
 
-    final normalizedActive = activePaths.map(p.normalize).toSet();
-    await for (final entity in dir.list()) {
-      if (entity is! File) continue;
-      if (!normalizedActive.contains(p.normalize(entity.path))) {
-        try {
-          await entity.delete();
-        } catch (e) {
-          debugPrint(
-            'LocalReceiptImageStorage: Yetim fiş silinemedi (${e.runtimeType})',
-          );
+    final canonicalActive = activePaths.map(p.canonicalize).toSet();
+    try {
+      await for (final entity in dir.list()) {
+        if (entity is! File) continue;
+        if (!canonicalActive.contains(p.canonicalize(entity.path))) {
+          try {
+            await entity.delete();
+          } on PathNotFoundException {
+            continue;
+          } catch (e) {
+            debugPrint(
+              'LocalReceiptImageStorage: Yetim fiş silinemedi (${e.runtimeType})',
+            );
+          }
         }
       }
+    } on PathNotFoundException {
+      return;
     }
-  }
+  });
 }
 
 /// Cihaz içi OCR motoru arayüzü (testlerde sahtelenir).

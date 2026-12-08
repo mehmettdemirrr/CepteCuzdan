@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/features/assistant/services/gemini/expense_draft_service.dart';
 import 'package:cepte_cuzdan/features/assistant/services/gemini/gemini_client.dart';
@@ -50,6 +52,7 @@ class _StubStorage implements ReceiptImageStorage {
 
 class _FakeSpeechService implements SpeechService {
   SpeechError? startError;
+  Completer<void>? startGate;
   bool _listening = false;
   void Function(String)? _onPartial;
   void Function(String)? _onFinal;
@@ -66,11 +69,15 @@ class _FakeSpeechService implements SpeechService {
     required void Function(String finalText) onFinal,
     required void Function(SpeechError error) onError,
   }) async {
-    if (startError != null) return startError;
-    _listening = true;
     _onPartial = onPartial;
     _onFinal = onFinal;
     _onError = onError;
+    final gate = startGate;
+    if (gate != null && !gate.isCompleted) {
+      await gate.future;
+    }
+    if (startError != null) return startError;
+    _listening = true;
     return null;
   }
 
@@ -219,4 +226,36 @@ void main() {
       expect(gemini.callCount, 0);
     },
   );
+
+  test(
+    'iptal edilen oturumdan gecikmeli gelen onFinal/onPartial yoksayılır',
+    () async {
+      await controller.toggleVoiceInput();
+      await controller.cancelVoiceInput();
+
+      speech.emitPartial('Geç kısmi metin');
+      speech.emitFinal('Kahveye 95 lira verdim');
+      await pumpEventQueue();
+
+      expect(controller.isListening, isFalse);
+      expect(controller.partialSpeechText, isEmpty);
+      expect(controller.pendingDraft, isNull);
+      expect(gemini.callCount, 0);
+    },
+  );
+
+  test('startListening sürerken cancelVoiceInput gelirse dinleme açılmaz ve kapatılır', () async {
+    speech.startGate = Completer<void>();
+
+    final starting = controller.toggleVoiceInput();
+    await pumpEventQueue();
+
+    await controller.cancelVoiceInput();
+    speech.startGate!.complete();
+    await starting;
+
+    expect(controller.isListening, isFalse);
+    expect(speech.isListening, isFalse);
+    expect(speech.cancelCount, greaterThanOrEqualTo(2));
+  });
 }

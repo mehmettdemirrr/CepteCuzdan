@@ -66,4 +66,82 @@ void main() {
       throwsA(isA<FileSystemException>()),
     );
   });
+
+  test(
+    'aynı fiş üzerinde eşzamanlı deleteReceipt çağrıları çakışmaz',
+    () async {
+      final source = File('${tempRoot.path}${Platform.pathSeparator}race.jpg')
+        ..writeAsBytesSync([1, 2, 3]);
+      final saved = await storage.copyToPermanentStorage(source.path);
+
+      await Future.wait([
+        storage.deleteReceipt(saved),
+        storage.deleteReceipt(saved),
+        storage.deleteReceipt(saved),
+      ]);
+
+      expect(File(saved).existsSync(), isFalse);
+    },
+  );
+
+  test('eşzamanlı copy, deleteReceipt, deleteOrphanReceipts ve deleteAllReceipts çakışmaz', () async {
+    final src1 = File('${tempRoot.path}${Platform.pathSeparator}c1.jpg')
+      ..writeAsBytesSync([1]);
+    final src2 = File('${tempRoot.path}${Platform.pathSeparator}c2.jpg')
+      ..writeAsBytesSync([2]);
+    final src3 = File('${tempRoot.path}${Platform.pathSeparator}c3.jpg')
+      ..writeAsBytesSync([3]);
+
+    final p1 = await storage.copyToPermanentStorage(src1.path);
+    final p2 = await storage.copyToPermanentStorage(src2.path);
+
+    await Future.wait([
+      storage.deleteReceipt(p1),
+      storage.deleteOrphanReceipts({p2}),
+      storage.deleteAllReceipts(),
+      storage.copyToPermanentStorage(src3.path),
+    ]);
+
+    expect(File(p1).existsSync(), isFalse);
+    expect(File(p2).existsSync(), isFalse);
+  });
+
+  test('aynı fiş üzerinde eşzamanlı deleteReceipt çağrıları çakışmaz', () async {
+    final source = File('${tempRoot.path}${Platform.pathSeparator}race.jpg')
+      ..writeAsBytesSync([1, 2, 3]);
+    final saved = await storage.copyToPermanentStorage(source.path);
+
+    await Future.wait([
+      storage.deleteReceipt(saved),
+      storage.deleteReceipt(saved),
+      storage.deleteReceipt(saved),
+    ]);
+
+    expect(File(saved).existsSync(), isFalse);
+  });
+
+  test(
+    'eşzamanlı copy, deleteReceipt, deleteOrphanReceipts ve deleteAllReceipts çakışmaz',
+    () async {
+      final src1 = File('${tempRoot.path}${Platform.pathSeparator}c1.jpg')
+        ..writeAsBytesSync([1]);
+      final src2 = File('${tempRoot.path}${Platform.pathSeparator}c2.jpg')
+        ..writeAsBytesSync([2]);
+      final src3 = File('${tempRoot.path}${Platform.pathSeparator}c3.jpg')
+        ..writeAsBytesSync([3]);
+
+      final p1 = await storage.copyToPermanentStorage(src1.path);
+      final p2 = await storage.copyToPermanentStorage(src2.path);
+
+      await Future.wait([
+        storage.deleteReceipt(p1),
+        storage.deleteOrphanReceipts({p2}),
+        storage.deleteAllReceipts(),
+        storage.copyToPermanentStorage(src3.path),
+      ]);
+
+      expect(File(p1).existsSync(), isFalse);
+      expect(File(p2).existsSync(), isFalse);
+    },
+  );
 }

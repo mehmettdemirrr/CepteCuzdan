@@ -14,6 +14,7 @@ import '../../transactions/transaction_provider.dart';
 import '../services/gemini/expense_draft_service.dart';
 import '../services/gemini/parsed_expense_draft.dart';
 import '../services/ocr/ocr_service.dart';
+import '../services/query/assistant_help.dart';
 import '../services/query/budget_query_service.dart';
 import '../services/speech/speech_service.dart';
 
@@ -104,6 +105,8 @@ class AssistantController extends ChangeNotifier {
   bool get isBusy => _isBusy;
   bool get isListening => _isListening;
   bool _isStartingVoice = false;
+  int _voiceEpoch = 0;
+  bool get isVoiceActive => _isListening || _isStartingVoice;
   String get partialSpeechText => _partialSpeechText;
   bool get hasVoiceSupport => speechService != null;
   bool get isSavingDraft => _isSavingDraft;
@@ -133,9 +136,17 @@ class AssistantController extends ChangeNotifier {
   /// sonucu geldiğinde sayaç değişmişse sonuç bırakılır (taslak, mesaj ve
   /// hata yazılmaz; taranmış fiş görseli silinir).
   int _resetEpoch = 0;
+  int _activeResets = 0;
+  Future<void>? _activeCleanup;
+  bool _cleanupRequestedAgain = false;
+  bool _orphanCleanupPending = false;
 
   Future<void> _handleDataReset() async {
     _resetEpoch++;
+    _voiceEpoch++;
+    _activeResets++;
+    _orphanCleanupPending = false;
+    _cleanupRequestedAgain = false;
     final wasVoiceActive = _isListening || _isStartingVoice;
     _isListening = false;
     _partialSpeechText = '';
@@ -144,54 +155,117 @@ class AssistantController extends ChangeNotifier {
     _saveErrorMessage = null;
     _messages = const [];
     _safeNotify();
-    if (wasVoiceActive) {
+    try {
+      if (wasVoiceActive) {
+        try {
+          await speechService?.cancelListening();
+        } catch (e) {
+          debugPrint(
+            'AssistantController: Sıfırlamada ses iptal edilemedi (${e.runtimeType})',
+          );
+        }
+      }
+      final inFlightCleanup = _activeCleanup;
+      if (inFlightCleanup != null) {
+        await inFlightCleanup;
+      }
       try {
-        await speechService?.cancelListening();
+        await receiptPipeline.scanService.storage.deleteAllReceipts();
       } catch (e) {
         debugPrint(
-          'AssistantController: Sıfırlamada ses iptal edilemedi (${e.runtimeType})',
+          'AssistantController: Fiş dosyaları temizlenemedi (${e.runtimeType})',
         );
       }
-    }
-    try {
-      await receiptPipeline.scanService.storage.deleteAllReceipts();
-    } catch (e) {
-      debugPrint(
-        'AssistantController: Fiş dosyaları temizlenemedi (${e.runtimeType})',
-      );
-    }
-    try {
-      final loaded = await chats.all();
-      if (_disposed) return;
-      _messages = loaded;
-      _safeNotify();
-    } catch (e) {
-      debugPrint(
-        'AssistantController: Sıfırlama sonrası geçmiş okunamadı (${e.runtimeType})',
-      );
+      try {
+        final loaded = await chats.all();
+        if (_disposed) return;
+        _messages = loaded;
+        _safeNotify();
+      } catch (e) {
+        debugPrint(
+          'AssistantController: Sıfırlama sonrası geçmiş okunamadı (${e.runtimeType})',
+        );
+      }
+    } finally {
+      _activeResets--;
     }
   }
 
-  Future<void> _cleanupOrphanReceipts() async {
-    // Bir istek sürerken (ör. fiş taranıyor) görsel kopyalanmış ama henüz
-    // taslağa bağlanmamış olabilir; o sırada temizlik yapılmaz.
-    if (_isBusy) return;
+  Future<void> _cleanupOrphanReceipts() {
+    if (_disposed || _activeResets > 0) return Future<void>.value();
+    // Bir istek veya kayıt sürerken görsel kopyalanmış ama henüz taslağa/DB'ye
+    // bağlanmamış olabilir; temizlik ertelenir ve iş bitince çalışır.
+    if (_isBusy || _isSavingDraft) {
+      _orphanCleanupPending = true;
+      return Future<void>.value();
+    }
+    if (_activeCleanup != null) {
+      _cleanupRequestedAgain = true;
+      return _activeCleanup!;
+    }
+    final run = _runOrphanCleanupLoop();
+    _activeCleanup = run;
+    return run;
+  }
+
+  Future<void> _runOrphanCleanupLoop() async {
     try {
-      final allTxs = await transactions.query();
-      if (_isBusy) return;
-      final activePaths = <String>{
-        for (final tx in allTxs)
-          if (tx.receiptPath != null && tx.receiptPath!.isNotEmpty)
-            tx.receiptPath!,
-        if (_pendingDraft?.receiptPath != null) _pendingDraft!.receiptPath!,
-      };
-      await receiptPipeline.scanService.storage.deleteOrphanReceipts(
-        activePaths,
-      );
-    } catch (e) {
-      debugPrint(
-        'AssistantController: Yetim fiş temizliği başarısız (${e.runtimeType})',
-      );
+      do {
+        _cleanupRequestedAgain = false;
+        _orphanCleanupPending = false;
+        if (_disposed || _activeResets > 0) return;
+        if (_isBusy || _isSavingDraft) {
+          _orphanCleanupPending = true;
+          return;
+        }
+        final epoch = _resetEpoch;
+        try {
+          final allTxs = await transactions.query();
+          if (_disposed || epoch != _resetEpoch || _activeResets > 0) {
+            return;
+          }
+          if (_isBusy || _isSavingDraft) {
+            _orphanCleanupPending = true;
+            return;
+          }
+          final pending = _pendingDraft;
+          final activePaths = <String>{
+            for (final tx in allTxs)
+              if (tx.receiptPath != null && tx.receiptPath!.isNotEmpty)
+                tx.receiptPath!,
+            // Yalnızca henüz kaydedilmemiş taslak kendi fiş görselini korur;
+            // kaydedilmiş işlemin görseli DB kaydına bağlıdır, işlem silinince
+            // onay kartı hâlâ açık olsa bile dosya temizlenmelidir.
+            if (pending != null &&
+                !pending.isSaved &&
+                pending.receiptPath != null)
+              pending.receiptPath!,
+          };
+          await receiptPipeline.scanService.storage.deleteOrphanReceipts(
+            activePaths,
+          );
+        } catch (e) {
+          debugPrint(
+            'AssistantController: Yetim fiş temizliği başarısız (${e.runtimeType})',
+          );
+        }
+      } while (_cleanupRequestedAgain &&
+          !_disposed &&
+          _activeResets == 0 &&
+          !_isBusy &&
+          !_isSavingDraft);
+    } finally {
+      _activeCleanup = null;
+    }
+  }
+
+  void _runDeferredOrphanCleanupIfNeeded() {
+    if (_orphanCleanupPending &&
+        !_disposed &&
+        _activeResets == 0 &&
+        !_isBusy &&
+        !_isSavingDraft) {
+      _cleanupOrphanReceipts();
     }
   }
 
@@ -238,7 +312,7 @@ class AssistantController extends ChangeNotifier {
     TxSource source = TxSource.chat,
   }) async {
     final trimmed = rawText.trim();
-    if (trimmed.isEmpty || _isBusy) return;
+    if (trimmed.isEmpty || _isBusy || _isSavingDraft) return;
 
     _isBusy = true;
     _errorMessage = null;
@@ -257,11 +331,13 @@ class AssistantController extends ChangeNotifier {
       _safeNotify();
 
       // Bütçe/harcama sorusuysa yerelde hesapla; Gemini'yi çağırma.
-      final localAnswer = await budgetQueryService?.tryAnswer(
-        trimmed,
-        now: _now(),
-        currencyStyle: currencyStyle,
-      );
+      final localAnswer =
+          await budgetQueryService?.tryAnswer(
+            trimmed,
+            now: _now(),
+            currencyStyle: currencyStyle,
+          ) ??
+          tryAnswerAssistantHelp(trimmed);
       if (stale()) return;
       if (localAnswer != null) {
         await chats.add(
@@ -271,6 +347,7 @@ class AssistantController extends ChangeNotifier {
             createdAt: _now(),
           ),
         );
+        if (stale()) return;
         _messages = await chats.all();
         return;
       }
@@ -285,7 +362,7 @@ class AssistantController extends ChangeNotifier {
 
       switch (result) {
         case ExpenseDraftSuccess(:final draft):
-          await _replacePendingDraft(draft, receiptPath: null);
+          await _replacePendingDraft(draft, receiptPath: null, isStale: stale);
         case ExpenseDraftFailure(:final error):
           _errorMessage = error.userMessage;
           _lastFailedText = trimmed;
@@ -302,6 +379,7 @@ class AssistantController extends ChangeNotifier {
     } finally {
       _isBusy = false;
       _safeNotify();
+      _runDeferredOrphanCleanupIfNeeded();
     }
   }
 
@@ -327,7 +405,9 @@ class AssistantController extends ChangeNotifier {
 
     _isStartingVoice = true;
     final epoch = _resetEpoch;
-    bool stale() => epoch != _resetEpoch || _disposed;
+    final voiceEpoch = ++_voiceEpoch;
+    bool stale() =>
+        epoch != _resetEpoch || voiceEpoch != _voiceEpoch || _disposed;
     final SpeechError? startError;
     try {
       startError = await service.startListening(
@@ -378,19 +458,30 @@ class AssistantController extends ChangeNotifier {
     _safeNotify();
   }
 
-  /// Devam eden ses dinlemesini iptal eder; Gemini çağrılmaz.
+  /// Devam eden (veya başlatılmakta olan) ses dinlemesini iptal eder; Gemini çağrılmaz.
   Future<void> cancelVoiceInput() async {
+    _voiceEpoch++;
     final service = speechService;
-    if (service == null) return;
-    await service.cancelListening();
+    final hadState =
+        _isListening || _isStartingVoice || _partialSpeechText.isNotEmpty;
     _isListening = false;
     _partialSpeechText = '';
-    _safeNotify();
+    if (hadState) {
+      _safeNotify();
+    }
+    if (service == null) return;
+    try {
+      await service.cancelListening();
+    } catch (e) {
+      debugPrint(
+        'AssistantController: Ses dinleme iptal edilemedi (${e.runtimeType})',
+      );
+    }
   }
 
   /// Kamera veya galeriden fiş seçip cihaz içi OCR + Gemini ile taslak üretir.
   Future<void> scanReceipt(ReceiptImageSource source) async {
-    if (_isBusy) return;
+    if (_isBusy || _isSavingDraft) return;
 
     _isBusy = true;
     _errorMessage = null;
@@ -401,6 +492,14 @@ class AssistantController extends ChangeNotifier {
     bool stale() => epoch != _resetEpoch || _disposed;
 
     try {
+      // Sürdürülen bir yetim fiş temizliği varsa, yeni görseli kopyalamadan
+      // önce bitmesini bekle ki eski aktif-liste yeni görseli silmesin.
+      final inFlightCleanup = _activeCleanup;
+      if (inFlightCleanup != null) {
+        await inFlightCleanup;
+      }
+      if (stale()) return;
+
       final result = await receiptPipeline.scanReceiptToDraft(
         source: source,
         today: _now(),
@@ -440,7 +539,11 @@ class AssistantController extends ChangeNotifier {
             );
             return;
           }
-          await _replacePendingDraft(draft, receiptPath: receiptPath);
+          await _replacePendingDraft(
+            draft,
+            receiptPath: receiptPath,
+            isStale: stale,
+          );
       }
     } catch (e) {
       debugPrint('AssistantController: Fiş tarama hatası (${e.runtimeType})');
@@ -450,12 +553,14 @@ class AssistantController extends ChangeNotifier {
     } finally {
       _isBusy = false;
       _safeNotify();
+      _runDeferredOrphanCleanupIfNeeded();
     }
   }
 
   Future<void> _replacePendingDraft(
     ParsedExpenseDraft draft, {
     required String? receiptPath,
+    bool Function()? isStale,
   }) async {
     final previous = _pendingDraft;
     if (previous != null &&
@@ -473,6 +578,13 @@ class AssistantController extends ChangeNotifier {
       }
     }
 
+    if (isStale?.call() ?? false) {
+      if (receiptPath != null) {
+        await receiptPipeline.scanService.storage.deleteReceipt(receiptPath);
+      }
+      return;
+    }
+
     final summary = _formatDraftSummary(draft);
     final msgId = await chats.add(
       ChatMessage(
@@ -481,7 +593,19 @@ class AssistantController extends ChangeNotifier {
         createdAt: _now(),
       ),
     );
+    if (isStale?.call() ?? false) {
+      if (receiptPath != null) {
+        await receiptPipeline.scanService.storage.deleteReceipt(receiptPath);
+      }
+      return;
+    }
     _messages = await chats.all();
+    if (isStale?.call() ?? false) {
+      if (receiptPath != null) {
+        await receiptPipeline.scanService.storage.deleteReceipt(receiptPath);
+      }
+      return;
+    }
     _saveErrorMessage = null;
     _pendingDraft = PendingDraft(
       draftId: 'draft_${++_draftSeq}',
@@ -528,11 +652,14 @@ class AssistantController extends ChangeNotifier {
     _isSavingDraft = true;
     _saveErrorMessage = null;
     _safeNotify();
+    final epoch = _resetEpoch;
+    bool stale() => epoch != _resetEpoch || _disposed;
 
     try {
       if (!categories.loaded) {
         await categories.load();
       }
+      if (stale()) return false;
       final draft = pending.draft;
       final amountKurus = tlToKurus(draft.amountTl);
       if (amountKurus <= 0) {
@@ -580,6 +707,13 @@ class AssistantController extends ChangeNotifier {
           .toList();
 
       final txId = await transactions.add(record, items: items);
+      if (stale()) return false;
+
+      // Kayıt veritabanına yazıldığı anda taslak kaydedildi sayılır; yan işler
+      // sırasında iptal/temizlik fiş fotoğrafını silemez.
+      if (_pendingDraft?.draftId == pending.draftId) {
+        _pendingDraft = pending.copyWith(isSaved: true);
+      }
 
       if (pending.assistantMessageId != null) {
         try {
@@ -591,18 +725,19 @@ class AssistantController extends ChangeNotifier {
         }
       }
 
+      if (stale()) return false;
       _messages = await chats.all();
-      if (_pendingDraft?.draftId == pending.draftId) {
-        _pendingDraft = pending.copyWith(isSaved: true);
-      }
       return true;
     } catch (e) {
       debugPrint('AssistantController: Kayıt hatası (${e.runtimeType})');
-      _saveErrorMessage = 'İşlem kaydedilemedi. Tekrar deneyebilirsiniz.';
+      if (!stale()) {
+        _saveErrorMessage = 'İşlem kaydedilemedi. Tekrar deneyebilirsiniz.';
+      }
       return false;
     } finally {
       _isSavingDraft = false;
       _safeNotify();
+      _runDeferredOrphanCleanupIfNeeded();
     }
   }
 
@@ -633,6 +768,7 @@ class AssistantController extends ChangeNotifier {
 
   /// Bellek içi bekleyen taslağı iptal eder (kaydedilmemiş fiş görselini de siler).
   Future<void> clearPendingDraft() async {
+    if (_isSavingDraft) return;
     final current = _pendingDraft;
     _pendingDraft = null;
     _saveErrorMessage = null;
@@ -659,7 +795,8 @@ class AssistantController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    if (_isListening) {
+    _voiceEpoch++;
+    if (_isListening || _isStartingVoice) {
       speechService?.cancelListening();
     }
     dataResets?.removeListener(_onDataReset);
