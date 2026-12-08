@@ -111,6 +111,34 @@ void main() {
     );
   });
 
+  test('limit silinip yeniden eklenince yeniden uyarır', () async {
+    const limit = Budget(categoryId: 1, month: '2026-11', limitAmount: 100000);
+    await spend(120000);
+    await service.checkMonth(day);
+    final saved = (await r.budgets.forMonth('2026-11')).single;
+    await r.budgets.delete(saved.id!);
+    await service.checkMonth(day);
+    await r.budgets.upsert(limit);
+    await service.checkMonth(day);
+    expect(notifier.shown.map((n) => n.title), [
+      'Bütçe aşıldı',
+      'Bütçe aşıldı',
+    ]);
+  });
+
+  test('bir limit silinince diğerinin uyarısı tekrarlanmaz', () async {
+    await r.budgets.upsert(const Budget(month: '2026-11', limitAmount: 100000));
+    await spend(120000);
+    await service.checkMonth(day);
+    expect(notifier.shown, hasLength(2));
+    final overall = (await r.budgets.forMonth('2026-11'))
+        .firstWhere((b) => b.isOverall);
+    await r.budgets.delete(overall.id!);
+    await service.checkMonth(day);
+    await service.checkMonth(day);
+    expect(notifier.shown, hasLength(2));
+  });
+
   test('farklı ayın kontrolü bu ayın bildirim kaydını etkilemez', () async {
     await spend(85000);
     await service.checkMonth(day);

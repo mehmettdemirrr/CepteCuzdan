@@ -12,7 +12,8 @@ import 'budget_status.dart';
 /// İşlem değiştikçe o ayın limitlerini kontrol eder; %80'e ulaşılınca ve
 /// limit aşılınca bir kez yerel bildirim gösterir. Gösterilen bildirimler
 /// `alert_<yyyy-MM>_<kategoriId|all>_<warning|exceeded>` anahtarlarıyla
-/// hatırlanır; harcama eşiğin altına inerse anahtar silinir.
+/// hatırlanır; harcama eşiğin altına inerse ya da limit silinirse anahtar
+/// silinir.
 class BudgetAlertService {
   BudgetAlertService({
     required this.budgets,
@@ -47,6 +48,7 @@ class BudgetAlertService {
     final style = currencyStyleFromName(prefs.getString(currencyStylePrefKey));
     String fmt(int k) => formatKurus(k, style: style);
     final lines = await budgetLinesFor(month, budgets: budgets, txs: txs);
+    await _forgetRemovedLimits(month, lines);
     if (lines.isEmpty) return;
     final names = {for (final c in await categories.all()) c.id: c.name};
 
@@ -90,6 +92,23 @@ class BudgetAlertService {
           // Aşımdan sonra %80 uyarısı ayrıca gelmesin.
           await prefs.setBool(warningKey, true);
       }
+    }
+  }
+
+  /// Limiti silinmiş bütçelerin kayıtlarını siler; aynı ay yeniden limit
+  /// konursa uyarı yine gelsin.
+  Future<void> _forgetRemovedLimits(
+    String month,
+    List<BudgetLine> lines,
+  ) async {
+    final active = {
+      for (final l in lines) l.budget.categoryId?.toString() ?? 'all',
+    };
+    final prefix = '$keyPrefix${month}_';
+    for (final key in prefs.getKeys().toList()) {
+      if (!key.startsWith(prefix)) continue;
+      final scope = key.substring(prefix.length).split('_').first;
+      if (!active.contains(scope)) await prefs.remove(key);
     }
   }
 
