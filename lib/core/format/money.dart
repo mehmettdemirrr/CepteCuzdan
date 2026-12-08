@@ -33,7 +33,8 @@ String formatKurus(int kurus, {CurrencyStyle style = CurrencyStyle.symbol}) {
 String formatKurusInput(int kurus) => _number.format(kurus / 100);
 
 final _digits = RegExp(r'^\d+$');
-final _grouped = RegExp(r'^\d{1,3}(\.\d{3})+$');
+// Binlik gruplama sıfırla başlamaz: "0.500" ₺500 sayılmasın.
+final _grouped = RegExp(r'^[1-9]\d{0,2}(\.\d{3})+$');
 final _dotDecimal = RegExp(r'^(\d+)\.(\d{1,2})$');
 final _fraction = RegExp(r'^\d{1,2}$');
 

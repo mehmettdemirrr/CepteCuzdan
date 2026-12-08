@@ -50,6 +50,11 @@ void main() {
         '1,2,3',
         '12,345',
         '1.2.3',
+        // Baştaki sıfır binlik olamaz: 0.500 → ₺500 değil.
+        '0.500',
+        '0.001',
+        '0.500,00',
+        '012.500',
       ]) {
         expect(parseTlToKurus(bad), isNull, reason: '"$bad"');
       }
