@@ -10,6 +10,7 @@ import '../../core/models/enums.dart';
 import '../../core/models/transaction_record.dart';
 import '../../core/ui/widgets/category_avatar.dart';
 import 'category_provider.dart';
+import 'receipt_section.dart';
 import 'transaction_provider.dart';
 
 /// Gelir/gider ekleme ve düzenleme formu. [initial] verilmezse ya da id'si
@@ -249,6 +250,12 @@ class _TransactionFormScreenState extends State<TransactionFormScreen> {
                   onPressed: _saving ? null : _save,
                   child: const Text('Kaydet'),
                 ),
+                // Uzun fişte Kaydet aşağı itilmesin diye düğmenin altında.
+                if (_isEdit && widget.initial!.source != TxSource.manual)
+                  ReceiptSection(
+                    transactionId: widget.initial!.id!,
+                    receiptPath: widget.initial!.receiptPath,
+                  ),
               ],
             ),
           ),
