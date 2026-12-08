@@ -28,6 +28,15 @@ DateTime nextDueAfter(DateTime due, int dayOfMonth) =>
 DateTime rescheduleDue(DateTime currentNext, int newDay) =>
     dueIn(currentNext.year, currentNext.month, newDay);
 
+/// Duraklatılmış kural yeniden açılınca: kaçan aylar eklenmez ([firstDue]);
+/// bu ay zaten kaydedildiyse ([storedNext] gelecek aydaysa) ikinci kez
+/// eklenmesin diye o ay korunur. İkisinden ileri olan seçilir.
+DateTime resumeDue(DateTime storedNext, int dayOfMonth, DateTime today) {
+  final first = firstDue(dayOfMonth, today);
+  final kept = rescheduleDue(storedNext, dayOfMonth);
+  return kept.isAfter(first) ? kept : first;
+}
+
 /// [nextDue]'dan başlayıp [today]'e (gün olarak) kadar gelen vadeler; en
 /// fazla son [limit] tanesi. [next], bugünden sonraki ilk vadedir.
 ({List<DateTime> dates, DateTime next}) dueDatesUpTo(

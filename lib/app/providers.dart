@@ -96,7 +96,11 @@ Widget buildProviders({required AppDeps deps, required Widget child}) {
       Provider<SharedPreferences>.value(value: deps.prefs),
       Provider<BudgetAlertService>.value(value: alerts),
       Provider<DataResetter>.value(
-        value: DataResetter(reset: deps.resetData, prefs: deps.prefs),
+        value: DataResetter(
+          reset: deps.resetData,
+          prefs: deps.prefs,
+          clearNotifications: deps.notifier.cancelAll,
+        ),
       ),
       ChangeNotifierProvider(create: (_) => SettingsProvider(deps.prefs)),
       // AmountText bunu okur (çekirdek katman ayarlara bağımlı olmasın diye).

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cepte_cuzdan/core/models/budget.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
+import 'package:cepte_cuzdan/core/repositories/budget_repository.dart';
 import 'package:cepte_cuzdan/core/ui/widgets/amount_text.dart';
 import 'package:cepte_cuzdan/core/ui/widgets/app_card.dart';
 import 'package:cepte_cuzdan/features/settings/budget_settings_screen.dart';
@@ -22,6 +25,21 @@ TransactionRecord tx(int amount) => TransactionRecord(
   source: TxSource.manual,
   createdAt: now,
 );
+
+/// [fail] iken okuma hata verir; [write] verilirse yazma onu bekler.
+class _FlakyBudgets implements BudgetRepository {
+  bool fail = true;
+  Completer<void>? write;
+
+  @override
+  Future<List<Budget>> forMonth(String month) async => fail
+      ? throw StateError('okunamadı')
+      : [Budget(id: 1, month: month, limitAmount: 75000)];
+  @override
+  Future<void> upsert(Budget b) async => write?.future;
+  @override
+  Future<void> delete(int id) async {}
+}
 
 void main() {
   group('Ayarlar', () {
@@ -79,6 +97,56 @@ void main() {
     });
   });
 
+  group('Verileri sıfırla', () {
+    Future<void> confirmReset(WidgetTester t) async {
+      await t.scrollUntilVisible(find.text('Verileri sıfırla'), 100);
+      await t.tap(find.text('Verileri sıfırla'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('gösterilmiş bütçe bildirimlerini de kaldırır', (t) async {
+      final d = TestDeps();
+      await d.notifier.show(id: 2, title: 'Bütçe aşıldı', body: 'x');
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await confirmReset(t);
+      await t.tap(find.text('Sıfırla'));
+      await t.pumpAndSettle();
+      expect(d.notifier.shown, isEmpty);
+      expect(find.text('Veriler sıfırlandı'), findsOneWidget);
+    });
+
+    testWidgets('bildirim kaldırılamazsa sıfırlama yine tamamlanır', (t) async {
+      final d = TestDeps()..notifier.failCancel = true;
+      await d.txs.add(tx(5000));
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await confirmReset(t);
+      await t.tap(find.text('Sıfırla'));
+      await t.pumpAndSettle();
+      expect(d.txs.records, isEmpty);
+      expect(find.text('Veriler sıfırlandı'), findsOneWidget);
+    });
+
+    testWidgets('onay, silinecek her şeyi söyler', (t) async {
+      await pumpApp(t, const SettingsScreen(), deps: TestDeps());
+      await confirmReset(t);
+      final dialog = find.byType(AlertDialog);
+      for (final part in [
+        'işlemler',
+        'düzenli işlemler',
+        'bütçeler',
+        'eklediğin kategoriler',
+        'fiş fotoğrafları',
+        'sohbet geçmişi',
+      ]) {
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining(part)),
+          findsOneWidget,
+          reason: part,
+        );
+      }
+    });
+  });
+
   group('Bütçe limitleri', () {
     testWidgets('genel bütçe ve kategori limiti kaydedilir', (t) async {
       final d = TestDeps();
@@ -112,6 +180,98 @@ void main() {
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.text('Bütçe kaydedildi'), findsOneWidget);
       expect(await d.budgets.forMonth(thisMonth), hasLength(1));
+    });
+
+    Future<void> openFromSettings(WidgetTester t, TestDeps d) async {
+      await pumpApp(t, const SettingsScreen(), deps: d);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bütçe limitleri'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('kaydedilmemiş değişiklikle geri basınca sorar', (t) async {
+      await openFromSettings(t, TestDeps());
+      await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+      await t.pump();
+      await t.tap(find.byTooltip('Geri'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Kaydedilmemiş değişiklikler silinsin mi?'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Vazgeç'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsOneWidget);
+      expect(find.text('5000'), findsOneWidget);
+
+      // Telefonun geri tuşu da sorar.
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sil ve çık'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+
+    testWidgets('değişiklik yokken geri basınca sormaz', (t) async {
+      await openFromSettings(t, TestDeps());
+      await t.tap(find.byTooltip('Geri'));
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('kayıt sürerken geri basınca yalnızca bu ekran kapanır', (
+      t,
+    ) async {
+      final slow = _FlakyBudgets()
+        ..fail = false
+        ..write = Completer<void>();
+      await pumpApp(
+        t,
+        Builder(
+          builder: (c) => TextButton(
+            onPressed: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
+            child: const Text('aç'),
+          ),
+        ),
+        deps: TestDeps(budgetsOverride: slow),
+      );
+      await t.tap(find.text('aç'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bütçe limitleri'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+      await t.tap(find.text('Kaydet'));
+      await t.pump();
+      await t.tap(find.byTooltip('Geri'));
+      await t.pump(); // kapanma animasyonu sürüyor
+      slow.write!.complete();
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+    });
+
+    testWidgets('limitler okunamazsa hata ve Tekrar dene gösterir', (t) async {
+      final flaky = _FlakyBudgets();
+      await openFromSettings(t, TestDeps(budgetsOverride: flaky));
+      expect(t.takeException(), isNull);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Bütçe limitleri yüklenemedi'), findsOneWidget);
+      // Okunamayan limitlerin üzerine boş değer yazılmasın.
+      expect(
+        t
+            .widget<TextButton>(find.widgetWithText(TextButton, 'Kaydet'))
+            .onPressed,
+        isNull,
+      );
+
+      flaky.fail = false;
+      await t.tap(find.text('Tekrar dene'));
+      await t.pumpAndSettle();
+      expect(find.text('750,00'), findsOneWidget);
     });
 
     testWidgets('geçersiz tutarda ekranda kalınır', (t) async {

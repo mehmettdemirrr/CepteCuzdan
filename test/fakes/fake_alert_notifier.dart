@@ -4,8 +4,17 @@ import 'package:cepte_cuzdan/features/budget/alert_notifier.dart';
 class FakeAlertNotifier implements AlertNotifier {
   final shown = <({int id, String title, String body})>[];
 
+  /// `true` ise [cancelAll] hata verir.
+  bool failCancel = false;
+
   @override
   Future<void> init() async {}
+
+  @override
+  Future<void> cancelAll() async {
+    if (failCancel) throw StateError('bildirim');
+    shown.clear();
+  }
 
   @override
   Future<void> show({

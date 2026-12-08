@@ -56,8 +56,12 @@ class _CategoryPieCard extends StatelessWidget {
                             title: e.value / total >= 0.08
                                 ? '%${(e.value * 100 / total).round()}'
                                 : '',
-                            titleStyle: const TextStyle(
-                              color: Colors.white,
+                            titleStyle: TextStyle(
+                              color: textColorOn(
+                                Color(
+                                  categories.byId(e.key)?.color ?? 0xFF9E9E9E,
+                                ),
+                              ),
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),

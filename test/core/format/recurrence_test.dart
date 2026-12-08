@@ -29,6 +29,14 @@ void main() {
     expect(rescheduleDue(DateTime(2027, 2, 28), 31), DateTime(2027, 2, 28));
   });
 
+  test('resumeDue kaçan ayları eklemez, kaydedilmiş ayı tekrarlamaz', () {
+    final today = DateTime(2026, 12, 5, 18);
+    expect(resumeDue(DateTime(2026, 9, 10), 10, today), DateTime(2026, 12, 10));
+    expect(resumeDue(DateTime(2026, 9, 1), 1, today), DateTime(2027, 1, 1));
+    expect(resumeDue(DateTime(2027, 1, 5), 5, today), DateTime(2027, 1, 5));
+    expect(resumeDue(DateTime(2027, 1, 5), 20, today), DateTime(2027, 1, 20));
+  });
+
   test('dayOfMonthLabel Türkçe ek', () {
     expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 31].map(dayOfMonthLabel), [
       "Her ayın 1'i",

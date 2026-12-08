@@ -1,12 +1,13 @@
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../budget/budget_alert_service.dart';
 
-/// Tüm işlemleri, bütçeleri, sohbet geçmişini ve kullanıcı kategorilerini
-/// siler; varsayılan kategoriler ve ayarlar (tema, tutar görünümü) kalır.
+/// Tüm işlemleri, düzenli işlemleri, bütçeleri, sohbet geçmişini ve kullanıcı
+/// kategorilerini siler; varsayılan kategoriler ve ayarlar (tema, tutar görünümü) kalır.
 /// Veriler silindikten sonra bütçe uyarı kayıtları da temizlenir, böylece bu
-/// ayın uyarıları yeniden gelebilir. Uygulamada SQLite'ı, testlerde sahte
+/// ayın uyarıları yeniden gelebilir; gösterilmiş bildirimler kaldırılır. Uygulamada SQLite'ı, testlerde sahte
 /// depoyu temizler.
 ///
 /// Sıfırlama başarıyla bittiğinde [resets] bir artar. Kendi verisini (ör.
@@ -14,11 +15,19 @@ import '../budget/budget_alert_service.dart';
 /// bunu dinler; `TransactionProvider.revision` her kayıtta değiştiği için
 /// sıfırlamayı anlamak için kullanılmamalıdır.
 class DataResetter {
-  DataResetter({required this.reset, required this.prefs});
+  DataResetter({
+    required this.reset,
+    required this.prefs,
+    this.clearNotifications,
+  });
 
   /// Veritabanını (ya da testte sahte depoyu) temizler.
   final Future<void> Function() reset;
   final SharedPreferences prefs;
+
+  /// Telefonda duran bütçe bildirimlerini kaldırır. Hata verirse sıfırlama
+  /// yine tamamlanır (veriler çoktan silinmiştir).
+  final Future<void> Function()? clearNotifications;
 
   final ValueNotifier<int> _resets = ValueNotifier(0);
 
@@ -34,6 +43,11 @@ class DataResetter {
       if (key.startsWith(BudgetAlertService.keyPrefix)) {
         await prefs.remove(key);
       }
+    }
+    try {
+      await clearNotifications?.call();
+    } catch (e) {
+      debugPrint('Bildirimler kaldırılamadı (${e.runtimeType})');
     }
     _resets.value++;
   }

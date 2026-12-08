@@ -123,6 +123,29 @@ void main() {
     expect(await repos.txs.query(), isEmpty);
   });
 
+  test(
+    'bu ay kaydedilen kural duraklatılıp açılınca tekrar eklenmez',
+    () async {
+      await addRule(5); // 5 Aralık hemen kaydedilir
+      for (var i = 0; i < 2; i++) {
+        await p.update(p.rules.single.copyWith(active: false));
+        await p.update(p.rules.single.copyWith(active: true));
+      }
+      expect(p.rules.single.nextDue, DateTime(2027, 1, 5));
+      expect(await repos.txs.query(), hasLength(1));
+    },
+  );
+
+  test(
+    'bu ay kaydedilen kural ileri bir günle açılınca gelecek aya kalır',
+    () async {
+      await addRule(5);
+      await p.update(p.rules.single.copyWith(active: false));
+      await p.update(p.rules.single.copyWith(active: true, dayOfMonth: 20));
+      expect(p.rules.single.nextDue, DateTime(2027, 1, 20));
+    },
+  );
+
   test('gün öne alınınca bu ayın kaydı kaybolmaz', () async {
     final r = await addRule(20); // nextDue 20 Aralık
     await p.update(r.copyWith(dayOfMonth: 3)); // 3 Aralık geçti

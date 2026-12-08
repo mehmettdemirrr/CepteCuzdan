@@ -87,7 +87,7 @@ class RecurringProvider extends ChangeNotifier {
   /// Ad, tutar, kategori ve tür yalnızca sonraki kayıtları etkiler. `nextDue`
   /// ekrandan değil kayıttan alınır (form açıkken üretim olduysa geri
   /// alınmasın): gün değişirse aynı ayda kalır, duraklatılmış kural yeniden
-  /// açılırsa kaçan aylar eklenmez.
+  /// açılırsa kaçan aylar eklenmez, kaydedilmiş ay da tekrarlanmaz.
   Future<void> update(RecurringRule edited) async {
     await _enqueue(() async {
       final stored = (await _repo.all())
@@ -96,7 +96,7 @@ class RecurringProvider extends ChangeNotifier {
       if (stored == null) return;
       var nextDue = stored.nextDue;
       if (edited.active && !stored.active) {
-        nextDue = firstDue(edited.dayOfMonth, now());
+        nextDue = resumeDue(stored.nextDue, edited.dayOfMonth, now());
       } else if (edited.dayOfMonth != stored.dayOfMonth) {
         nextDue = rescheduleDue(stored.nextDue, edited.dayOfMonth);
       }
