@@ -172,7 +172,10 @@ class _BudgetSettingsScreenState extends State<BudgetSettingsScreen> {
     messenger.showSnackBar(const SnackBar(content: Text('Bütçe kaydedildi')));
     // Açıldığı ekrana (Ayarlar ya da Özet) döner.
     final navigator = Navigator.of(context);
-    if (navigator.canPop()) navigator.pop(true);
+    // Kayıt sürerken geri basıldıysa ekran zaten kapanıyor: alttaki ekran
+    // kapanmasın.
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? false;
+    if (isCurrent && navigator.canPop()) navigator.pop(true);
   }
 
   String? _validate(String? v) {

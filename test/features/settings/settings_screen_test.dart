@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cepte_cuzdan/core/models/budget.dart';
 import 'package:cepte_cuzdan/core/models/enums.dart';
 import 'package:cepte_cuzdan/core/models/transaction_record.dart';
@@ -24,16 +26,17 @@ TransactionRecord tx(int amount) => TransactionRecord(
   createdAt: now,
 );
 
-/// [fail] iken okuma hata verir.
+/// [fail] iken okuma hata verir; [write] verilirse yazma onu bekler.
 class _FlakyBudgets implements BudgetRepository {
   bool fail = true;
+  Completer<void>? write;
 
   @override
   Future<List<Budget>> forMonth(String month) async => fail
       ? throw StateError('okunamadı')
       : [Budget(id: 1, month: month, limitAmount: 75000)];
   @override
-  Future<void> upsert(Budget b) async {}
+  Future<void> upsert(Budget b) async => write?.future;
   @override
   Future<void> delete(int id) async {}
 }
@@ -216,6 +219,39 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(BudgetSettingsScreen), findsNothing);
       expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('kayıt sürerken geri basınca yalnızca bu ekran kapanır', (
+      t,
+    ) async {
+      final slow = _FlakyBudgets()
+        ..fail = false
+        ..write = Completer<void>();
+      await pumpApp(
+        t,
+        Builder(
+          builder: (c) => TextButton(
+            onPressed: () => Navigator.of(c).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
+            child: const Text('aç'),
+          ),
+        ),
+        deps: TestDeps(budgetsOverride: slow),
+      );
+      await t.tap(find.text('aç'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Bütçe limitleri'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('budget-overall')), '5000');
+      await t.tap(find.text('Kaydet'));
+      await t.pump();
+      await t.tap(find.byTooltip('Geri'));
+      await t.pump(); // kapanma animasyonu sürüyor
+      slow.write!.complete();
+      await t.pumpAndSettle();
+      expect(find.byType(BudgetSettingsScreen), findsNothing);
+      expect(find.byType(SettingsScreen), findsOneWidget);
     });
 
     testWidgets('limitler okunamazsa hata ve Tekrar dene gösterir', (t) async {

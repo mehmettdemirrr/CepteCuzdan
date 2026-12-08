@@ -10,7 +10,7 @@ import 'package:cepte_cuzdan/core/ui/widgets/category_avatar.dart';
 import 'package:cepte_cuzdan/features/dashboard/dashboard_screen.dart';
 import 'package:cepte_cuzdan/features/reports/report_screen.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:flutter/material.dart' hide Category;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/pump_app.dart';
