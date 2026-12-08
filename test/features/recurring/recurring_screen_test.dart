@@ -125,6 +125,23 @@ void main() {
     expect(await d.recurring.all(), isEmpty);
   });
 
+  testWidgets('bu ay kaydedilmiş kural açılırken sonraki ayı gösterir', (
+    t,
+  ) async {
+    final d = _deps();
+    await d.recurring.add(
+      _rule(active: false)
+          .copyWith(dayOfMonth: 5, nextDue: DateTime(2027, 1, 5)),
+    );
+    await _open(t, d);
+    await t.tap(find.text('Kira'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('recurring-active')));
+    await t.tap(find.byKey(const Key('recurring-active')));
+    await t.pumpAndSettle();
+    expect(find.text('Sonraki kayıt: 5 Ocak 2027'), findsOneWidget);
+  });
+
   testWidgets('duraklatılmış satır', (t) async {
     final d = _deps();
     await d.recurring.add(_rule(active: false));

@@ -63,7 +63,8 @@ class _RecurringFormScreenState extends State<RecurringFormScreen> {
   /// kural).
   DateTime _nextDue(int day, DateTime today) {
     final i = widget.initial;
-    if (i == null || (_active && !i.active)) return firstDue(day, today);
+    if (i == null) return firstDue(day, today);
+    if (_active && !i.active) return resumeDue(i.nextDue, day, today);
     if (i.dayOfMonth == day) return i.nextDue;
     return rescheduleDue(i.nextDue, day);
   }
